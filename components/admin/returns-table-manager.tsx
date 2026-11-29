@@ -376,6 +376,11 @@ export function ReturnsTableManager({ initialReturns }: ReturnsTableManagerProps
                           AWB: {item.return_awb} ({item.return_courier || "Courier"})
                         </div>
                       )}
+                      {item.admin_notes && (
+                        <div style={{ fontSize: "0.66rem", color: "#065f46", marginTop: "3px", fontFamily: "monospace" }}>
+                          {item.admin_notes}
+                        </div>
+                      )}
                     </td>
 
                     {/* Status Badge */}

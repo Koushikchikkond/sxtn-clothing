@@ -16,6 +16,7 @@ import {
   Info,
 } from "lucide-react";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
+import { RETURN_EXCHANGE_FEE } from "@/lib/pricing";
 import type { OrderItem, OrderReturn } from "@/types/database.types";
 
 export interface OrderItemWithStock extends OrderItem {
@@ -33,6 +34,9 @@ interface CustomerOrderActionsProps {
   items?: OrderItemWithStock[];
   existingReturns?: OrderReturn[];
   orderUpdatedAt?: string | null;
+  customerName?: string | null;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
 }
 
 const CUSTOMER_CANCEL_REASONS = [
@@ -67,6 +71,9 @@ export function CustomerOrderActions({
   items = [],
   existingReturns = [],
   orderUpdatedAt,
+  customerName,
+  customerEmail,
+  customerPhone,
 }: CustomerOrderActionsProps) {
   const router = useRouter();
 
@@ -248,34 +255,115 @@ export function CustomerOrderActions({
       }
 
       const selectedItem = items.find((i) => i.id === selectedItemId) || items[0];
+      const returnPayloadBase = {
+        type: returnType,
+        orderItemId: selectedItem?.id || null,
+        productName: selectedItem?.product_name || "Apparel Item",
+        originalSize: selectedItem?.size || null,
+        requestedSize: returnType === "exchange" ? requestedSize : null,
+        reason: returnReason,
+        customerNotes: returnNotes.trim() || undefined,
+      };
 
-      const res = await fetch(`/api/orders/${orderId}/returns`, {
+      // 1. Validate eligibility & create ₹59 Razorpay order on server
+      const payRes = await fetch(`/api/orders/${orderId}/returns/create-payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: returnType,
-          orderItemId: selectedItem?.id || null,
-          productName: selectedItem?.product_name || "Apparel Item",
-          originalSize: selectedItem?.size || null,
-          requestedSize: returnType === "exchange" ? requestedSize : null,
-          reason: returnReason,
-          customerNotes: returnNotes.trim() || undefined,
-        }),
+        body: JSON.stringify(returnPayloadBase),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to submit request.");
+      const payOrder = await payRes.json().catch(() => ({}));
+      if (!payRes.ok) {
+        throw new Error(payOrder.error || "Failed to initiate payment.");
       }
 
-      setReturnSuccess(
-        `Your ${returnType} request has been submitted. Our team will review and contact you shortly.`
-      );
-      setShowReturnModal(false);
-      router.refresh();
+      if (!(window as Window & { Razorpay?: unknown }).Razorpay) {
+        await loadRazorpayScript();
+      }
+
+      const activeKeyId = payOrder.key_id || payOrder.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rzp = new (window as any).Razorpay({
+        key: activeKeyId,
+        amount: payOrder.amount,
+        currency: payOrder.currency || "INR",
+        order_id: payOrder.order_id || payOrder.orderId,
+        name: "6XTN",
+        description: `${returnType === "exchange" ? "Size Exchange" : "Return"} Pickup Fee (₹${RETURN_EXCHANGE_FEE})`,
+        prefill: {
+          name: customerName || undefined,
+          email: customerEmail || undefined,
+          contact: customerPhone || undefined,
+        },
+        theme: { color: "#000000", backdrop_color: "#000000" },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const submitBody = JSON.stringify({
+            ...returnPayloadBase,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+          });
+
+          // Retry up to 3 times in case mobile UPI switch drops connection
+          let res: Response | null = null;
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              res = await fetch(`/api/orders/${orderId}/returns`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: submitBody,
+              });
+              break;
+            } catch {
+              if (attempt < 3) await new Promise((r) => setTimeout(r, 1200 * attempt));
+            }
+          }
+
+          if (!res) {
+            setReturnError(
+              `Your ₹${RETURN_EXCHANGE_FEE} payment was received (${response.razorpay_payment_id}), but we could not submit the request due to a network drop. Please contact 6xtn.in@gmail.com with this payment ID.`
+            );
+            setReturnLoading(false);
+            return;
+          }
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setReturnError(data.error || "Payment verification failed. Please contact 6xtn.in@gmail.com.");
+            setReturnLoading(false);
+            return;
+          }
+
+          setReturnSuccess(
+            `Payment of ₹${RETURN_EXCHANGE_FEE} verified! Your ${returnType} request has been submitted.`
+          );
+          setShowReturnModal(false);
+          setReturnLoading(false);
+          router.refresh();
+        },
+        modal: {
+          ondismiss: () => {
+            setReturnLoading(false);
+          },
+        },
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rzp.on("payment.failed", (failedRes: any) => {
+        setReturnError(
+          failedRes?.error?.description ||
+            "Payment was cancelled or failed. Please try again."
+        );
+        setReturnLoading(false);
+      });
+
+      rzp.open();
     } catch (err: unknown) {
       setReturnError(err instanceof Error ? err.message : "Error submitting request");
-    } finally {
       setReturnLoading(false);
     }
   }
@@ -782,7 +870,21 @@ export function CustomerOrderActions({
               />
             </div>
 
-            {/* Policy Note */}
+            {/* Fee & Policy Note */}
+            <div className="p-3 bg-white/5 border border-white/15 text-[11px] text-white/75 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-bold uppercase tracking-wider text-white">
+                  {returnType === "exchange" ? "Exchange" : "Return"} Pickup Fee
+                </p>
+                <p className="text-white/50 text-[10px]">
+                  Reverse logistics fee via Razorpay
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold text-white">
+                ₹{RETURN_EXCHANGE_FEE}
+              </span>
+            </div>
+
             <div className="p-3 bg-white/5 border border-white/10 text-[11px] text-white/60 space-y-1">
               <p className="font-semibold text-white/80">Policy Reminder:</p>
               <p>
@@ -808,7 +910,7 @@ export function CustomerOrderActions({
                 className="px-5 py-2 text-xs uppercase tracking-widest font-bold bg-white text-black hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
               >
                 {returnLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Submit {returnType === "exchange" ? "Exchange" : "Return"}
+                Pay ₹{RETURN_EXCHANGE_FEE} &amp; Submit {returnType === "exchange" ? "Exchange" : "Return"}
               </button>
             </div>
           </div>
@@ -824,4 +926,14 @@ export function CustomerOrderActions({
       />
     </div>
   );
+}
+
+function loadRazorpayScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load Razorpay checkout. Please check your connection."));
+    document.body.appendChild(script);
+  });
 }

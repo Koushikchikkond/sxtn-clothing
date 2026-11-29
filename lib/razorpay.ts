@@ -353,3 +353,93 @@ export async function createRazorpayRefund(params: {
   return data;
 }
 
+/**
+ * Full server-side verification for return/exchange fee payments:
+ * checks HMAC signature, fetches payment & order from Razorpay API, auto-captures if authorized,
+ * and binds amount, currency, order ID, and user ID.
+ */
+export async function verifyReturnFeePayment(params: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+  expectedOrderId: string;
+  expectedUserId: string;
+  expectedAmountPaise: number;
+}): Promise<void> {
+  const {
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+    expectedOrderId,
+    expectedUserId,
+    expectedAmountPaise,
+  } = params;
+
+  if (
+    !verifyRazorpaySignature({
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+    })
+  ) {
+    throw new Error("Invalid payment signature. Payment could not be verified.");
+  }
+
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+
+  const [paymentRes, orderRes] = await Promise.all([
+    fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+      headers: { Authorization: authHeader },
+    }),
+    fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpay_order_id)}`, {
+      headers: { Authorization: authHeader },
+    }),
+  ]);
+
+  if (!paymentRes.ok || !orderRes.ok) {
+    throw new Error("Could not verify payment status with Razorpay. Please try again.");
+  }
+
+  const payment = await paymentRes.json();
+  const rzpOrder = await orderRes.json();
+
+  if (payment.order_id !== razorpay_order_id) {
+    throw new Error("Payment does not match the Razorpay order.");
+  }
+  if (
+    payment.currency !== "INR" ||
+    rzpOrder.currency !== "INR" ||
+    Number(payment.amount) !== expectedAmountPaise ||
+    Number(rzpOrder.amount) !== expectedAmountPaise
+  ) {
+    throw new Error(`Invalid payment amount. Expected ₹${expectedAmountPaise / 100}.`);
+  }
+  if (
+    rzpOrder.notes?.kind !== "return_exchange_fee" ||
+    rzpOrder.notes?.order_id !== expectedOrderId ||
+    rzpOrder.notes?.user_id !== expectedUserId
+  ) {
+    throw new Error("Payment order metadata does not match this return request.");
+  }
+
+  if (payment.status === "authorized") {
+    const captureRes = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}/capture`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: authHeader,
+        },
+        body: JSON.stringify({ amount: expectedAmountPaise, currency: "INR" }),
+      }
+    );
+    if (!captureRes.ok) {
+      throw new Error("Payment was authorized but could not be captured. Please contact support.");
+    }
+  } else if (payment.status !== "captured") {
+    throw new Error(`Payment not completed (status: ${payment.status}).`);
+  }
+}
+

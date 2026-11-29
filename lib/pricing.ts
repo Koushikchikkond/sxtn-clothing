@@ -10,6 +10,7 @@
 export const DEFAULT_SHIPPING_FEE = 99;
 export const FREE_SHIPPING_THRESHOLD = 2000;
 export const PACKAGING_FEE = 9;
+export const RETURN_EXCHANGE_FEE = 59;
 
 export interface OrderPricingSummary {
   subtotal: number;

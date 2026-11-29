@@ -248,6 +248,9 @@ export default async function OrderDetailPage({
         items={itemsWithVariants}
         existingReturns={existingReturns}
         orderUpdatedAt={order.updated_at}
+        customerName={customerName}
+        customerEmail={orderEmail || userEmail}
+        customerPhone={address?.phone}
       />
 
       {/* 5-Star Customer Rating & Feedback for Delivered Orders */}

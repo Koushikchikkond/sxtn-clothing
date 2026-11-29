@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { verifyReturnFeePayment } from "@/lib/razorpay";
+import { RETURN_EXCHANGE_FEE } from "@/lib/pricing";
+import { validateReturnEligibility } from "@/lib/returns";
 
 export const runtime = "nodejs";
 
@@ -75,6 +78,9 @@ export async function POST(
       requestedSize,
       reason,
       customerNotes,
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
     } = body;
 
     const supabase = await createClient();
@@ -86,129 +92,76 @@ export async function POST(
       return NextResponse.json({ error: "Please log in to submit a request." }, { status: 401 });
     }
 
-    if (!type || (type !== "return" && type !== "exchange")) {
-      return NextResponse.json({ error: "Invalid type. Must be 'return' or 'exchange'." }, { status: 400 });
-    }
-
-    if (!reason || typeof reason !== "string" || !reason.trim()) {
-      return NextResponse.json({ error: "A valid reason is required." }, { status: 400 });
-    }
-
-    if (type === "exchange") {
-      if (!requestedSize || !requestedSize.trim()) {
-        return NextResponse.json({ error: "Please select your replacement size for exchange." }, { status: 400 });
-      }
-
-      if (originalSize && originalSize.trim().toLowerCase() === requestedSize.trim().toLowerCase()) {
-        return NextResponse.json(
-          { error: "Replacement size must be different from your current size." },
-          { status: 400 }
-        );
-      }
+    if (
+      !razorpay_order_id ||
+      !razorpay_payment_id ||
+      !razorpay_signature ||
+      typeof razorpay_order_id !== "string" ||
+      typeof razorpay_payment_id !== "string" ||
+      typeof razorpay_signature !== "string"
+    ) {
+      return NextResponse.json(
+        { error: `Payment of ₹${RETURN_EXCHANGE_FEE} is required to submit a return or exchange request.` },
+        { status: 400 }
+      );
     }
 
     const adminDb = createAdminClient();
 
-    // 0. If exchange, verify live stock for the requested replacement size
-    if (type === "exchange") {
-      let productId: string | null = null;
+    // Idempotency / replay guard before eligibility check so network retries succeed cleanly
+    const { data: usedPayment } = await (adminDb.from("order_returns") as any)
+      .select("*")
+      .ilike("admin_notes", `%${razorpay_payment_id}%`)
+      .maybeSingle();
 
-      if (orderItemId) {
-        const { data: item } = await (adminDb.from("order_items") as any)
-          .select("id, variant_id, product_name")
-          .eq("id", orderItemId)
-          .single();
-
-        if (item?.variant_id) {
-          const { data: v } = await (adminDb.from("product_variants") as any)
-            .select("product_id")
-            .eq("id", item.variant_id)
-            .single();
-          productId = v?.product_id || null;
-        }
-
-        if (!productId && item?.product_name) {
-          const { data: p } = await (adminDb.from("products") as any)
-            .select("id")
-            .ilike("name", item.product_name)
-            .single();
-          productId = p?.id || null;
-        }
-      } else if (productName) {
-        const { data: p } = await (adminDb.from("products") as any)
-          .select("id")
-          .ilike("name", productName)
-          .single();
-        productId = p?.id || null;
+    if (usedPayment) {
+      if (usedPayment.order_id === id && usedPayment.user_id === user.id) {
+        return NextResponse.json({
+          success: true,
+          message: `Your ${usedPayment.type} request has been submitted successfully.`,
+          returnRequest: usedPayment,
+        });
       }
-
-      if (productId) {
-        const { data: targetVariant } = await (adminDb.from("product_variants") as any)
-          .select("id, size, stock")
-          .eq("product_id", productId)
-          .ilike("size", requestedSize.trim())
-          .single();
-
-        if (targetVariant && targetVariant.stock <= 0) {
-          return NextResponse.json(
-            {
-              error: `Size ${requestedSize.trim().toUpperCase()} is currently out of stock. Please choose another size or request a return.`,
-            },
-            { status: 400 }
-          );
-        }
-      }
-    }
-
-    // 1. Fetch order and verify ownership & status
-    const { data: order, error: orderErr } = await (adminDb.from("orders") as any)
-      .select("id, user_id, status, notes, updated_at")
-      .eq("id", id)
-      .single();
-
-    if (orderErr || !order) {
-      return NextResponse.json({ error: "Order not found." }, { status: 404 });
-    }
-
-    if (order.user_id !== user.id) {
-      return NextResponse.json({ error: "Unauthorized access to this order." }, { status: 403 });
-    }
-
-    if (order.status !== "delivered") {
       return NextResponse.json(
-        { error: "Returns and exchanges can only be requested once the order has been delivered." },
+        { error: "This payment has already been used for another return request." },
+        { status: 409 }
+      );
+    }
+
+    const check = await validateReturnEligibility(adminDb, {
+      orderId: id,
+      userId: user.id,
+      type,
+      orderItemId,
+      productName,
+      originalSize,
+      requestedSize,
+      reason,
+    });
+
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: check.status });
+    }
+
+    try {
+      await verifyReturnFeePayment({
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+        expectedOrderId: id,
+        expectedUserId: user.id,
+        expectedAmountPaise: RETURN_EXCHANGE_FEE * 100,
+      });
+    } catch (payErr: unknown) {
+      return NextResponse.json(
+        { error: payErr instanceof Error ? payErr.message : "Payment verification failed." },
         { status: 400 }
       );
     }
 
-    // Check 1-day (24-hour) policy window from delivery time
-    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-    const deliveryTimestamp = order.updated_at ? new Date(order.updated_at).getTime() : NaN;
-    if (!isNaN(deliveryTimestamp) && Date.now() - deliveryTimestamp > ONE_DAY_MS) {
-      return NextResponse.json(
-        {
-          error: "The exchange and return window for this order has expired. In accordance with our store policy, return or exchange requests must be submitted within 24 hours of delivery.",
-        },
-        { status: 400 }
-      );
-    }
+    const paymentAuditNote = `[Fee Paid: ₹${RETURN_EXCHANGE_FEE} | Payment: ${razorpay_payment_id} | RzpOrder: ${razorpay_order_id}]`;
 
-    // 2. Check for active/pending request
-    const { data: existingActive } = await (adminDb.from("order_returns") as any)
-      .select("id, status, type")
-      .eq("order_id", id)
-      .in("status", ["requested", "approved", "picked_up"]);
-
-    if (existingActive && existingActive.length > 0) {
-      return NextResponse.json(
-        {
-          error: `An active ${existingActive[0].type} request (status: ${existingActive[0].status}) already exists for this order.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    // 3. Insert into order_returns
+    // Insert into order_returns
     const { data: createdReturn, error: insertErr } = await (adminDb.from("order_returns") as any)
       .insert({
         order_id: id,
@@ -219,8 +172,9 @@ export async function POST(
         product_name: productName || "Apparel Item",
         original_size: originalSize || null,
         requested_size: type === "exchange" ? requestedSize : null,
-        reason: reason.trim(),
+        reason: String(reason).trim(),
         customer_notes: customerNotes?.trim() || null,
+        admin_notes: paymentAuditNote,
       })
       .select()
       .single();
