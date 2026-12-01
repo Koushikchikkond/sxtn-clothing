@@ -485,7 +485,7 @@ export function CommunityGalleryManager() {
                   ? [...previewSlides, ...previewSlides, ...previewSlides].slice(0, 6)
                   : previewSlides
               }
-              cardWidth="220px"
+              cardWidth="195px"
               showNavigation={true}
               showCaption={true}
               showPagination={true}
@@ -570,7 +570,7 @@ export function CommunityGalleryManager() {
                   <div
                     style={{
                       width: "100%",
-                      height: "230px",
+                      aspectRatio: "3 / 4",
                       background: "#18181b",
                       borderRadius: "6px",
                       overflow: "hidden",

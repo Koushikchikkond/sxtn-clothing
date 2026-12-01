@@ -284,7 +284,7 @@ export function CoverflowCarousel({
           <div
             className="relative select-none"
             style={{
-              height: "var(--cf-card)",
+              height: "calc(var(--cf-card) * 4 / 3)",
               transformStyle: "preserve-3d",
             }}
           >
@@ -303,7 +303,7 @@ export function CoverflowCarousel({
                   }
                 }}
                 className={cn(
-                  "absolute left-1/2 top-0 aspect-square overflow-hidden rounded-xl bg-zinc-900 border border-white/15 shadow-2xl will-change-transform cursor-pointer transition-colors hover:border-white/40",
+                  "absolute left-1/2 top-0 aspect-[3/4] overflow-hidden rounded-xl bg-zinc-900 border border-white/15 shadow-2xl will-change-transform cursor-pointer transition-colors hover:border-white/40",
                   cardClassName,
                 )}
                 style={{ width: "var(--cf-card)" }}

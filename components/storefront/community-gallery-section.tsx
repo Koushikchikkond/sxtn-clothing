@@ -11,31 +11,31 @@ interface CommunityGallerySectionProps {
 
 const FALLBACK_STREETWEAR_SLIDES: CoverflowSlide[] = [
   {
-    src: "https://images.unsplash.com/photo-1509967419530-da38b4704bc6?w=640&h=640&fit=crop&q=80&auto=format",
+    src: "https://images.unsplash.com/photo-1509967419530-da38b4704bc6?w=600&h=800&fit=crop&q=80&auto=format",
     alt: "Customer wearing oversized streetwear drop",
     title: "Oversized Silhouette",
     subtitle: "Heavyweight 280 GSM",
   },
   {
-    src: "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?w=640&h=640&fit=crop&q=80&auto=format",
+    src: "https://images.unsplash.com/photo-1552374196-1ab2a1c593e8?w=600&h=800&fit=crop&q=80&auto=format",
     alt: "Boxy fit street style drop",
     title: "Boxy Fit Tee",
     subtitle: "Raw Cut & Sew",
   },
   {
-    src: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=640&h=640&fit=crop&q=80&auto=format",
+    src: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&h=800&fit=crop&q=80&auto=format",
     alt: "Minimal streetwear look",
     title: "Shadow Black Drop",
     subtitle: "Limited Collection",
   },
   {
-    src: "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=640&h=640&fit=crop&q=80&auto=format",
+    src: "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=600&h=800&fit=crop&q=80&auto=format",
     alt: "Streetwear community feature",
     title: "Fleece Hood Drop",
     subtitle: "French Terry Lining",
   },
   {
-    src: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=640&h=640&fit=crop&q=80&auto=format",
+    src: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=600&h=800&fit=crop&q=80&auto=format",
     alt: "6XTN Urban aesthetic",
     title: "Pure Monochrome",
     subtitle: "Edition Drop",
@@ -91,7 +91,7 @@ export function CommunityGallerySection({ config }: CommunityGallerySectionProps
           perspective={3}
           falloff={0.55}
           fade={0.12}
-          cardWidth="clamp(200px, 28vw, 320px)"
+          cardWidth="clamp(190px, 46vw, 300px)"
           gap={0.06}
           loop={true}
           showCaption={true}
