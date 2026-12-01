@@ -18,6 +18,7 @@ import type { OrderReturn } from "@/types/database.types";
 interface OrderReturnManagerProps {
   orderId: string;
   initialReturns: OrderReturn[];
+  customerEmail?: string | null;
 }
 
 const STATUS_BADGE_STYLE: Record<
@@ -31,7 +32,7 @@ const STATUS_BADGE_STYLE: Record<
   rejected:  { bg: "#fee2e2", text: "#991b1b", border: "#ef4444", label: "Rejected" },
 };
 
-export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManagerProps) {
+export function OrderReturnManager({ orderId, initialReturns, customerEmail }: OrderReturnManagerProps) {
   const router = useRouter();
   const [returns, setReturns] = useState<OrderReturn[]>(initialReturns);
   const [activeReturnId, setActiveReturnId] = useState<string>(initialReturns[0]?.id || "");
@@ -40,19 +41,49 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
 
   const activeReturn = returns.find((r) => r.id === activeReturnId) || returns[0];
 
+  const extractFeeTag = (raw?: string | null) => raw?.match(/\[Fee Paid:[^\]]*\]/i)?.[0] || "";
+  const extractTrackingUrl = (raw?: string | null) => raw?.match(/Tracking URL:\s*(\S+)/i)?.[1] || "";
+  const stripMetaNotes = (raw?: string | null) =>
+    (raw || "")
+      .replace(/\[Fee Paid:[^\]]*\]/gi, "")
+      .replace(/Tracking URL:\s*\S+/gi, "")
+      .trim();
+
   // Form states for the currently selected return
   const [status, setStatus] = useState<OrderReturn["status"]>(activeReturn?.status || "requested");
   const [returnAwb, setReturnAwb] = useState<string>(activeReturn?.return_awb || "");
-  const [returnCourier, setReturnCourier] = useState<string>(activeReturn?.return_courier || "Shiprocket Reverse");
-  const [adminNotes, setAdminNotes] = useState<string>(activeReturn?.admin_notes || "");
+  const [returnCourier, setReturnCourier] = useState<string>(activeReturn?.return_courier || "Delhivery");
+  const [adminNotes, setAdminNotes] = useState<string>(stripMetaNotes(activeReturn?.admin_notes));
+
+  // Manual Dispatch modal state (mirrors OrderStatusManager)
+  const [showDispatchModal, setShowDispatchModal] = useState(false);
+  const [dispatchCourier, setDispatchCourier] = useState<string>(activeReturn?.return_courier || "Delhivery");
+  const [dispatchAwb, setDispatchAwb] = useState<string>(activeReturn?.return_awb || "");
+  const [dispatchTrackingUrl, setDispatchTrackingUrl] = useState<string>(extractTrackingUrl(activeReturn?.admin_notes));
+  const [dispatchNotes, setDispatchNotes] = useState<string>("");
 
   if (!activeReturn) return null;
 
-  async function handleUpdateStatus(newStatus?: OrderReturn["status"]) {
+  const feeTag = extractFeeTag(activeReturn.admin_notes);
+
+  async function handleUpdateStatus(
+    newStatus?: OrderReturn["status"],
+    opts?: {
+      courier?: string;
+      awb?: string;
+      trackingUrl?: string;
+      notes?: string;
+      sendEmail?: boolean;
+    }
+  ) {
     setLoading(true);
     setMessage(null);
 
     const targetStatus = newStatus || status;
+    const courierVal = (opts?.courier ?? returnCourier).trim();
+    const awbVal = (opts?.awb ?? returnAwb).trim();
+    const notesVal = (opts?.notes ?? adminNotes).trim();
+    const shouldSendEmail = opts?.sendEmail ?? Boolean(newStatus);
 
     try {
       const res = await fetch(`/api/admin/returns/${activeReturn.id}/status`, {
@@ -60,9 +91,11 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: targetStatus,
-          returnAwb: returnAwb.trim() || undefined,
-          returnCourier: returnCourier.trim() || undefined,
-          adminNotes: adminNotes.trim() || undefined,
+          returnAwb: awbVal || undefined,
+          returnCourier: courierVal || undefined,
+          trackingUrl: opts?.trackingUrl?.trim() || undefined,
+          adminNotes: notesVal,
+          sendEmail: shouldSendEmail,
         }),
       });
 
@@ -72,10 +105,18 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
       }
 
       setStatus(targetStatus);
+      setReturnCourier(courierVal);
+      setReturnAwb(awbVal);
+      if (opts?.notes !== undefined) setAdminNotes(notesVal);
+      setShowDispatchModal(false);
       setReturns((prev) =>
         prev.map((r) => (r.id === activeReturn.id ? { ...r, ...data.returnRequest } : r))
       );
-      setMessage({ text: `Request marked as ${targetStatus}.`, type: "success" });
+
+      const emailSuffix = data.emailSent
+        ? ` Email sent to ${customerEmail || "customer"}.`
+        : "";
+      setMessage({ text: `Request marked as ${targetStatus}.${emailSuffix}`, type: "success" });
       router.refresh();
     } catch (err: unknown) {
       setMessage({
@@ -123,23 +164,48 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
           </span>
         </div>
 
-        <span
-          style={{
-            fontSize: "0.68rem",
-            fontWeight: 800,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
-            padding: "3px 10px",
-            backgroundColor: badge.bg,
-            color: badge.text,
-            border: `1px solid ${badge.border}`,
-          }}
-        >
-          {badge.label}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          {feeTag && (
+            <span
+              style={{
+                fontSize: "0.65rem",
+                fontWeight: 700,
+                padding: "3px 8px",
+                backgroundColor: "#064e3b",
+                color: "#6ee7b7",
+                border: "1px solid #10b981",
+                fontFamily: "monospace",
+              }}
+              title={feeTag}
+            >
+              ₹59 Fee Paid
+            </span>
+          )}
+          <span
+            style={{
+              fontSize: "0.68rem",
+              fontWeight: 800,
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+              padding: "3px 10px",
+              backgroundColor: badge.bg,
+              color: badge.text,
+              border: `1px solid ${badge.border}`,
+            }}
+          >
+            {activeReturn.type === "exchange" && activeReturn.status === "picked_up"
+              ? "Dispatched (In Transit)"
+              : badge.label}
+          </span>
+        </div>
       </div>
 
       <div style={{ padding: "16px" }}>
+        {customerEmail && (
+          <p style={{ fontSize: "0.75rem", color: "#666", margin: "0 0 12px 0" }}>
+            Notification Email: <strong style={{ color: "#000" }}>{customerEmail}</strong>
+          </p>
+        )}
         {/* Request Overview Grid */}
         <div
           style={{
@@ -261,13 +327,19 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
                 opacity: loading ? 0.6 : 1,
               }}
             >
-              ✓ Approve Request
+              ✓ Confirm / Approve &amp; Email
             </button>
 
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleUpdateStatus("picked_up")}
+              onClick={() => {
+                setDispatchCourier(returnCourier || "Delhivery");
+                setDispatchAwb(returnAwb);
+                setDispatchTrackingUrl(extractTrackingUrl(activeReturn.admin_notes));
+                setDispatchNotes(adminNotes);
+                setShowDispatchModal(true);
+              }}
               style={{
                 fontSize: "0.72rem",
                 fontWeight: 700,
@@ -279,9 +351,13 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
                 border: "none",
                 cursor: loading ? "not-allowed" : "pointer",
                 opacity: loading ? 0.6 : 1,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
               }}
             >
-              🚚 Mark Picked Up
+              <Truck style={{ width: "13px", height: "13px" }} />
+              Manual Dispatch
             </button>
 
             <button
@@ -301,7 +377,7 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
                 opacity: loading ? 0.6 : 1,
               }}
             >
-              🎉 Mark Completed
+              ✓ Mark Completed &amp; Email
             </button>
 
             <button
@@ -319,9 +395,10 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
                 border: "none",
                 cursor: loading ? "not-allowed" : "pointer",
                 opacity: loading ? 0.6 : 1,
+                marginLeft: "auto",
               }}
             >
-              ✕ Reject Request
+              ✕ Reject &amp; Email
             </button>
           </div>
         </div>
@@ -338,13 +415,13 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
         >
           <div>
             <label style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#666", display: "block", marginBottom: "4px" }}>
-              Reverse Courier Name
+              Courier Name (Exchange / Reverse)
             </label>
             <input
               type="text"
               value={returnCourier}
               onChange={(e) => setReturnCourier(e.target.value)}
-              placeholder="e.g. Shiprocket, Delhivery, Bluedart"
+              placeholder="e.g. Delhivery, Bluedart, Shiprocket"
               style={{
                 width: "100%",
                 padding: "7px 10px",
@@ -357,7 +434,7 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
 
           <div>
             <label style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#666", display: "block", marginBottom: "4px" }}>
-              Reverse Pickup AWB Number
+              AWB / Tracking Number
             </label>
             <input
               type="text"
@@ -411,7 +488,7 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
           <button
             type="button"
             disabled={loading}
-            onClick={() => handleUpdateStatus()}
+            onClick={() => handleUpdateStatus(undefined, { sendEmail: false })}
             style={{
               fontSize: "0.72rem",
               fontWeight: 800,
@@ -428,10 +505,113 @@ export function OrderReturnManager({ orderId, initialReturns }: OrderReturnManag
             }}
           >
             {loading ? <Loader2 style={{ width: "12px", height: "12px", animation: "spin 1s linear infinite" }} /> : <Save style={{ width: "12px", height: "12px" }} />}
-            Save Tracking & Notes
+            Save Tracking &amp; Notes
           </button>
         </div>
       </div>
+
+      {/* ── Manual Dispatch Modal (Return / Exchange) ───────────────────────── */}
+      {showDispatchModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem",
+          }}
+        >
+          <div style={{ background: "#fff", borderRadius: "6px", maxWidth: "440px", width: "100%", padding: "20px", boxShadow: "0 20px 25px -5px rgba(0,0,0,0.2)" }}>
+            <h4 style={{ fontSize: "1rem", fontWeight: 800, textTransform: "uppercase", margin: "0 0 8px 0", color: "#000" }}>
+              Manual Dispatch ({activeReturn.type === "exchange" ? "Exchange" : "Return"})
+            </h4>
+            <p style={{ fontSize: "0.75rem", color: "#666", margin: "0 0 16px 0", lineHeight: 1.5 }}>
+              Enter courier &amp; AWB details to update Supabase and email tracking info to{" "}
+              <strong>{customerEmail || "the customer"}</strong> from <code>shipping@6xtn.in</code>.
+            </p>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "16px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#555", marginBottom: "4px" }}>
+                  Courier Service Name
+                </label>
+                <input
+                  value={dispatchCourier}
+                  onChange={(e) => setDispatchCourier(e.target.value)}
+                  placeholder="e.g. Delhivery, Bluedart, DTDC"
+                  style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", border: "1px solid #ccc", borderRadius: "4px", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#555", marginBottom: "4px" }}>
+                  Tracking / AWB Number
+                </label>
+                <input
+                  value={dispatchAwb}
+                  onChange={(e) => setDispatchAwb(e.target.value)}
+                  placeholder="e.g. 14238741829"
+                  style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", border: "1px solid #ccc", borderRadius: "4px", boxSizing: "border-box", fontFamily: "monospace" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#555", marginBottom: "4px" }}>
+                  Tracking Link URL (Optional)
+                </label>
+                <input
+                  value={dispatchTrackingUrl}
+                  onChange={(e) => setDispatchTrackingUrl(e.target.value)}
+                  placeholder="https://track.courier.com/..."
+                  style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", border: "1px solid #ccc", borderRadius: "4px", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "#555", marginBottom: "4px" }}>
+                  Note to Customer (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={dispatchNotes}
+                  onChange={(e) => setDispatchNotes(e.target.value)}
+                  placeholder="e.g. Replacement Size L dispatched via Delhivery."
+                  style={{ width: "100%", padding: "8px 10px", fontSize: "0.85rem", border: "1px solid #ccc", borderRadius: "4px", boxSizing: "border-box" }}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+              <button
+                type="button"
+                onClick={() => setShowDispatchModal(false)}
+                style={{ padding: "8px 14px", fontSize: "0.75rem", border: "1px solid #ccc", background: "#fff", color: "#555", borderRadius: "4px", cursor: "pointer" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={loading || !dispatchAwb.trim()}
+                onClick={() =>
+                  handleUpdateStatus("picked_up", {
+                    courier: dispatchCourier.trim() || "Courier",
+                    awb: dispatchAwb.trim(),
+                    trackingUrl: dispatchTrackingUrl.trim(),
+                    notes: dispatchNotes.trim(),
+                    sendEmail: true,
+                  })
+                }
+                style={{ padding: "8px 16px", fontSize: "0.75rem", fontWeight: 700, background: "#0284c7", color: "#fff", border: "none", borderRadius: "4px", cursor: loading || !dispatchAwb.trim() ? "not-allowed" : "pointer", opacity: loading || !dispatchAwb.trim() ? 0.6 : 1 }}
+              >
+                {loading ? "Sending..." : "Dispatch & Send Email"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

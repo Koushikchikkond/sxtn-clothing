@@ -519,3 +519,145 @@ export function getPaymentFailedHtml(params: {
 
   return baseEmailWrapper("Payment Incomplete — 6XTN", content);
 }
+
+/**
+ * 4. Return & Exchange Status / Dispatch Email
+ */
+export function getReturnStatusUpdateHtml(params: {
+  orderId: string;
+  type: "return" | "exchange";
+  status: "approved" | "picked_up" | "completed" | "rejected";
+  recipientName: string;
+  productName: string;
+  originalSize?: string | null;
+  requestedSize?: string | null;
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  notes?: string | null;
+}): string {
+  const {
+    orderId,
+    type,
+    status,
+    recipientName,
+    productName,
+    originalSize,
+    requestedSize,
+    courierName,
+    trackingNumber,
+    trackingUrl,
+    notes,
+  } = params;
+  const shortId = orderId.slice(0, 8).toUpperCase();
+  const isExchange = type === "exchange";
+  const typeLabel = isExchange ? "Size Exchange" : "Return";
+
+  let statusTitle = `${typeLabel} Update`;
+  let statusMessage = `There is an update on your ${typeLabel.toLowerCase()} request.`;
+  let badgeLabel = status.toUpperCase();
+  let badgeColor = "#ffffff";
+  let badgeBg = "#1f1f1f";
+
+  if (status === "approved") {
+    statusTitle = `${typeLabel} Request Approved`;
+    statusMessage = isExchange
+      ? `Your size exchange request has been approved and is being prepared.`
+      : `Your return request has been approved and pickup is being scheduled.`;
+    badgeLabel = "APPROVED";
+    badgeColor = "#a78bfa";
+    badgeBg = "#2e1065";
+  } else if (status === "picked_up") {
+    statusTitle = isExchange ? "Replacement Dispatched & In Transit" : "Return Picked Up / In Transit";
+    statusMessage = isExchange
+      ? `Great news! Your exchange shipment has been dispatched.`
+      : `Your return shipment has been picked up and is in transit.`;
+    badgeLabel = isExchange ? "DISPATCHED" : "IN TRANSIT";
+    badgeColor = "#38bdf8";
+    badgeBg = "#082f49";
+  } else if (status === "completed") {
+    statusTitle = `${typeLabel} Completed`;
+    statusMessage = isExchange
+      ? `Your size exchange has been delivered and marked complete. Thank you for rocking 6XTN.`
+      : `Your return has been completed and your refund has been initiated.`;
+    badgeLabel = "COMPLETED";
+    badgeColor = "#4ade80";
+    badgeBg = "#052e16";
+  } else if (status === "rejected") {
+    statusTitle = `${typeLabel} Request Declined`;
+    statusMessage = `Unfortunately, your ${typeLabel.toLowerCase()} request could not be approved.`;
+    badgeLabel = "DECLINED";
+    badgeColor = "#f87171";
+    badgeBg = "#450a0a";
+  }
+
+  const cleanNotes = notes
+    ?.replace(/\[Fee Paid:[^\]]*\]/gi, "")
+    .replace(/Tracking URL:\s*\S+/gi, "")
+    .trim();
+
+  const content = `
+    <div style="text-align: center; margin-bottom: 24px;">
+      <span style="display: inline-block; background: ${badgeBg}; color: ${badgeColor}; font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; padding: 4px 12px; border-radius: 999px;">
+        ${typeLabel.toUpperCase()} · ${badgeLabel}
+      </span>
+    </div>
+
+    <h2 class="heading" style="text-align: center;">${statusTitle}</h2>
+    <p class="lead" style="text-align: center;">
+      Hello <strong>${recipientName}</strong>, ${statusMessage}
+    </p>
+
+    <div style="background: #141414; border: 1px solid #222222; padding: 16px 20px; margin-bottom: 20px;">
+      <table style="width: 100%;">
+        <tr>
+          <td>
+            <div class="label">Order Reference</div>
+            <div class="value">#${shortId}</div>
+          </td>
+          <td style="text-align: right;">
+            <div class="label">Item</div>
+            <div class="value" style="font-size: 13px;">${productName}${originalSize ? ` (${originalSize}${isExchange && requestedSize ? ` → ${requestedSize}` : ""})` : ""}</div>
+          </td>
+        </tr>
+        ${
+          trackingNumber
+            ? `
+        <tr>
+          <td style="padding-top: 14px;">
+            <div class="label">Courier Partner</div>
+            <div class="value" style="font-size: 13px;">${courierName || "Courier"}</div>
+          </td>
+          <td style="padding-top: 14px; text-align: right;">
+            <div class="label">AWB / Tracking Number</div>
+            <div class="value" style="font-size: 13px;">${trackingNumber}</div>
+          </td>
+        </tr>
+        `
+            : ""
+        }
+      </table>
+    </div>
+
+    ${
+      cleanNotes
+        ? `
+      <div style="background: #141414; border: 1px solid #222222; padding: 14px 18px; margin-bottom: 24px;">
+        <div class="label">Note from 6XTN Team</div>
+        <div style="font-size: 13px; color: #e5e5e5; line-height: 1.5; margin-top: 4px;">${cleanNotes}</div>
+      </div>
+    `
+        : ""
+    }
+
+    <div style="text-align: center; margin-bottom: 24px;">
+      ${
+        trackingUrl
+          ? `<a href="${trackingUrl}" target="_blank" class="btn" style="background: #38bdf8; color: #000;">Track Shipment →</a>`
+          : `<a href="${SITE_URL}/account/orders/${orderId}" class="btn">View Order & Exchange Status</a>`
+      }
+    </div>
+  `;
+
+  return baseEmailWrapper(`Order #${shortId}: ${statusTitle} — 6XTN`, content);
+}

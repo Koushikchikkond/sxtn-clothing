@@ -3,6 +3,7 @@ import {
   getOrderConfirmationHtml,
   getOrderStatusUpdateHtml,
   getPaymentFailedHtml,
+  getReturnStatusUpdateHtml,
   EmailOrderItem,
   EmailAddress,
 } from "./templates";
@@ -224,6 +225,69 @@ export async function sendPaymentFailedEmail(params: {
     return {
       success: false,
       error: err instanceof Error ? err.message : "Failed to send payment failed email",
+    };
+  }
+}
+
+/**
+ * Send Return / Exchange Status & Dispatch Email
+ */
+export async function sendReturnStatusEmail(params: {
+  to: string;
+  orderId: string;
+  type: "return" | "exchange";
+  status: "approved" | "picked_up" | "completed" | "rejected";
+  recipientName: string;
+  productName: string;
+  originalSize?: string | null;
+  requestedSize?: string | null;
+  courierName?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  notes?: string | null;
+}) {
+  const resend = getResendClient();
+  if (!resend) return { success: false, skipped: true, error: "RESEND_API_KEY missing" };
+
+  try {
+    const html = getReturnStatusUpdateHtml(params);
+    const shortId = params.orderId.slice(0, 8).toUpperCase();
+    const label = params.type === "exchange" ? "Exchange" : "Return";
+
+    const subjects: Record<string, string> = {
+      approved: `Order #${shortId} ${label} Approved — 6XTN`,
+      picked_up: `Order #${shortId} ${params.type === "exchange" ? "Exchange Dispatched" : "Return In Transit"} — 6XTN`,
+      completed: `Order #${shortId} ${label} Completed — 6XTN`,
+      rejected: `Order #${shortId} ${label} Update — 6XTN`,
+    };
+
+    const senderType =
+      params.status === "rejected"
+        ? "support"
+        : params.status === "picked_up" || params.status === "completed"
+        ? "shipping"
+        : "orders";
+
+    const sender = getSenderEmail(senderType);
+
+    const { data, error } = await resend.emails.send({
+      from: sender,
+      to: [params.to],
+      subject: subjects[params.status] || `Order #${shortId} ${label} Update — 6XTN`,
+      html,
+    });
+
+    if (error) {
+      console.error(`[Resend] Failed to send return status (${params.status}) email:`, error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, id: data?.id };
+  } catch (err: unknown) {
+    console.error("[Resend] Unexpected error sending return status email:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to send return status email",
     };
   }
 }

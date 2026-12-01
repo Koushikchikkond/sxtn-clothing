@@ -67,7 +67,11 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
       />
 
       {returns && returns.length > 0 && (
-        <OrderReturnManager orderId={(order as any).id} initialReturns={returns as OrderReturn[]} />
+        <OrderReturnManager
+          orderId={(order as any).id}
+          initialReturns={returns as OrderReturn[]}
+          customerEmail={(order as any).guest_email || address?.email}
+        />
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1.5rem" }}>

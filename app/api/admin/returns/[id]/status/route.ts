@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth-guard";
+import { sendReturnStatusEmail } from "@/lib/email/resend";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,14 @@ export async function POST(
 
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const { status, adminNotes, returnAwb, returnCourier } = body;
+    const {
+      status,
+      adminNotes,
+      returnAwb,
+      returnCourier,
+      trackingUrl,
+      sendEmail = true,
+    } = body;
 
     if (!status || !VALID_STATUSES.includes(status)) {
       return NextResponse.json(
@@ -39,15 +47,30 @@ export async function POST(
       return NextResponse.json({ error: "Return request not found." }, { status: 404 });
     }
 
-    // 2. Build update payload
+    // Preserve any recorded ₹59 payment proof tag when admin updates notes
+    const existingFeeTag = currentReturn.admin_notes?.match(/\[Fee Paid:[^\]]*\]/i)?.[0] || "";
+    const cleanTrackingUrl = typeof trackingUrl === "string" ? trackingUrl.trim() : "";
+
     const updateData: Record<string, any> = {
       status,
       updated_at: new Date().toISOString(),
     };
 
-    if (typeof adminNotes === "string") {
-      updateData.admin_notes = adminNotes.trim() || null;
+    if (typeof adminNotes === "string" || cleanTrackingUrl) {
+      const baseNote =
+        typeof adminNotes === "string"
+          ? adminNotes.replace(/\[Fee Paid:[^\]]*\]/gi, "").replace(/Tracking URL:\s*\S+/gi, "").trim()
+          : (currentReturn.admin_notes || "").replace(/\[Fee Paid:[^\]]*\]/gi, "").replace(/Tracking URL:\s*\S+/gi, "").trim();
+
+      const parts = [
+        existingFeeTag,
+        baseNote,
+        cleanTrackingUrl ? `Tracking URL: ${cleanTrackingUrl}` : "",
+      ].filter(Boolean);
+
+      updateData.admin_notes = parts.join("\n") || null;
     }
+
     if (typeof returnAwb === "string") {
       updateData.return_awb = returnAwb.trim() || null;
     }
@@ -70,8 +93,40 @@ export async function POST(
       );
     }
 
+    // 4. Send customer status / dispatch email if transitioning to a notifiable status
+    let emailSent = false;
+    const order = currentReturn.orders;
+    const customerEmail = order?.guest_email || order?.shipping_address?.email;
+    const recipientName =
+      order?.shipping_address?.full_name ||
+      order?.shipping_address?.fullName ||
+      "Customer";
+
+    if (
+      sendEmail &&
+      customerEmail &&
+      ["approved", "picked_up", "completed", "rejected"].includes(status)
+    ) {
+      const emailRes = await sendReturnStatusEmail({
+        to: customerEmail,
+        orderId: currentReturn.order_id,
+        type: currentReturn.type === "exchange" ? "exchange" : "return",
+        status: status as "approved" | "picked_up" | "completed" | "rejected",
+        recipientName,
+        productName: currentReturn.product_name,
+        originalSize: currentReturn.original_size,
+        requestedSize: currentReturn.requested_size,
+        courierName: updatedReturn.return_courier,
+        trackingNumber: updatedReturn.return_awb,
+        trackingUrl: cleanTrackingUrl || null,
+        notes: updatedReturn.admin_notes,
+      });
+      emailSent = !!emailRes?.success;
+    }
+
     return NextResponse.json({
       success: true,
+      emailSent,
       message: `Return request marked as ${status}.`,
       returnRequest: updatedReturn,
     });

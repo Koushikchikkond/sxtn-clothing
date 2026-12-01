@@ -463,7 +463,12 @@ export function CustomerOrderActions({
                         : "#f59e0b55",
                   }}
                 >
-                  Status: {activeReturn.status.replace("_", " ")}
+                  Status:{" "}
+                  {activeReturn.status === "picked_up"
+                    ? activeReturn.type === "exchange"
+                      ? "dispatched / in transit"
+                      : "picked up / in transit"
+                    : activeReturn.status.replace("_", " ")}
                 </span>
               </div>
 
@@ -500,22 +505,48 @@ export function CustomerOrderActions({
                   </p>
                 )}
 
-                {activeReturn.admin_notes && (
-                  <div className="mt-2 pt-2 border-t border-white/10 text-xs text-white/80">
-                    <span className="text-white/40 uppercase tracking-widest text-[10px] block">
-                      Admin Update:
-                    </span>
-                    {activeReturn.admin_notes}
-                  </div>
-                )}
+                {(() => {
+                  const cleanAdminNote = (activeReturn.admin_notes || "")
+                    .replace(/\[Fee Paid:[^\]]*\]/gi, "")
+                    .replace(/Tracking URL:\s*\S+/gi, "")
+                    .trim();
+                  const trackingLinkMatch = activeReturn.admin_notes?.match(/Tracking URL:\s*(\S+)/i)?.[1];
 
-                {activeReturn.return_awb && (
-                  <div className="mt-2 pt-1.5 border-t border-white/10 text-xs text-white/90">
-                    <span className="text-white/50">Reverse Courier: </span>
-                    <strong>{activeReturn.return_courier || "Shiprocket Partner"}</strong> · AWB:{" "}
-                    <span className="font-mono text-sky-300">{activeReturn.return_awb}</span>
-                  </div>
-                )}
+                  return (
+                    <>
+                      {cleanAdminNote && (
+                        <div className="mt-2 pt-2 border-t border-white/10 text-xs text-white/80">
+                          <span className="text-white/40 uppercase tracking-widest text-[10px] block">
+                            Admin Update:
+                          </span>
+                          {cleanAdminNote}
+                        </div>
+                      )}
+
+                      {activeReturn.return_awb && (
+                        <div className="mt-2 pt-1.5 border-t border-white/10 text-xs text-white/90 flex items-center justify-between flex-wrap gap-2">
+                          <div>
+                            <span className="text-white/50">
+                              {activeReturn.type === "exchange" ? "Dispatch Courier: " : "Reverse Courier: "}
+                            </span>
+                            <strong>{activeReturn.return_courier || "Courier Partner"}</strong> · AWB:{" "}
+                            <span className="font-mono text-sky-300">{activeReturn.return_awb}</span>
+                          </div>
+                          {trackingLinkMatch && (
+                            <a
+                              href={trackingLinkMatch}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-sky-300 hover:text-sky-200 underline"
+                            >
+                              Track Shipment <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <p className="text-[11px] text-white/40 pt-1">
