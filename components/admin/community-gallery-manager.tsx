@@ -272,7 +272,7 @@ export function CommunityGalleryManager() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-3 text-sm text-neutral-500">
-        <LoaderThree />
+        <LoaderThree className="invert" />
         <span>Loading community gallery settings…</span>
       </div>
     );

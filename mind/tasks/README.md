@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-05-brand-logo-loader|2026-12-05 Replace Thunder Icon in LoaderThree with 6XTN Brand Logo]]
 - [[2026-12-05-aceternity-loader-three|2026-12-05 Integrate Aceternity UI LoaderThree Across Website Loading & Redirect States]]
 - [[2026-12-01-admin-exchange-manual-dispatch|2026-12-01 Add Manual Dispatch, Tracking & Email Notifications for Return/Exchange Orders]]
 - [[2026-12-01-community-photos-portrait|2026-12-01 Update Customer Photos Showcase from 1:1 Square to Portrait Aspect Ratio]]
