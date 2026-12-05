@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import "./globals.css";
 import { Header } from "@/components/storefront/header";
 import { Footer } from "@/components/storefront/footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
+import { NavigationLoader } from "@/components/navigation-loader";
 import { Providers } from "./providers";
 import { SmoothScrolling } from "./smooth-scrolling";
 
@@ -52,6 +54,9 @@ export default function RootLayout({
             <Footer />
           </div>
           <CartDrawer />
+          <Suspense fallback={null}>
+            <NavigationLoader />
+          </Suspense>
         </Providers>
         </SmoothScrolling>
       </body>

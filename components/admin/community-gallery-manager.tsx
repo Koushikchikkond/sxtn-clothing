@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CoverflowCarousel, CoverflowSlide } from "@/components/ui/coverflow-carousel";
+import { LoaderThree } from "@/components/ui/loader";
 import type { CommunityGalleryItem, CommunityGalleryConfig } from "@/lib/community-gallery";
 import { DEFAULT_COMMUNITY_GALLERY } from "@/lib/community-gallery";
 
@@ -270,8 +271,9 @@ export function CommunityGalleryManager() {
 
   if (loading) {
     return (
-      <div style={{ padding: "3rem", textAlign: "center", color: "#666" }}>
-        Loading community gallery settings…
+      <div className="flex flex-col items-center justify-center py-12 gap-3 text-sm text-neutral-500">
+        <LoaderThree />
+        <span>Loading community gallery settings…</span>
       </div>
     );
   }

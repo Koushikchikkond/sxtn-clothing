@@ -1,3 +1,5 @@
+import { LoaderThree } from "@/components/ui/loader";
+
 export default function ProductLoading() {
   return (
     <div className="min-h-screen">
@@ -17,7 +19,7 @@ export default function ProductLoading() {
             </div>
             {/* Main Image */}
             <div className="flex-1 aspect-[3/4] bg-white/5 border border-white/10 relative overflow-hidden animate-pulse flex items-center justify-center">
-              <div className="w-12 h-12 rounded-full border-2 border-white/10 border-t-white/40 animate-spin" />
+              <LoaderThree />
             </div>
           </div>
 

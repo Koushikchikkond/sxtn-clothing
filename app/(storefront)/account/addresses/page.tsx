@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Address } from "@/types/database.types";
 import { Plus, Trash2, MapPin, Mail, CheckCircle2, Edit2 } from "lucide-react";
 import { INDIAN_STATES, getCitiesForState } from "@/lib/data/india-locations";
+import { LoaderThree } from "@/components/ui/loader";
 import {
   parseAddressMeta,
   encodeAddressMeta,
@@ -473,7 +474,10 @@ export default function AddressesPage() {
 
       {/* Address List */}
       {loading ? (
-        <div className="py-20 text-center text-white/30 text-sm">Loading saved addresses…</div>
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-white/40 text-sm">
+          <LoaderThree />
+          <span>Loading saved addresses…</span>
+        </div>
       ) : addresses.length === 0 ? (
         <div className="py-20 text-center border border-white/10">
           <MapPin className="w-8 h-8 text-white/20 mx-auto mb-3" />
