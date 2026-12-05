@@ -1,8 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import Image from "next/image";
+import { getProductCatalogStatus } from "@/lib/product-status";
+import { AdminProductStatusToggle } from "@/components/admin/admin-product-status-toggle";
 
 export const metadata = { title: "Products — 6XTN Admin" };
+export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
   const supabase = await createClient();
@@ -48,6 +51,7 @@ export default async function AdminProductsPage() {
             <tbody>
               {(products as any[]).map((product) => {
                 const cover = [...(product.product_images || [])].sort((a: any, b: any) => a.position - b.position)[0];
+                const catalogStatus = getProductCatalogStatus(product);
                 return (
                   <tr key={product.id} style={{ borderBottom: "1px solid #f0f0f0" }}>
                     {/* Thumbnail */}
@@ -69,24 +73,33 @@ export default async function AdminProductsPage() {
 
                     {/* Price */}
                     <td style={{ padding: "10px 16px", fontSize: "0.85rem", fontWeight: 700, color: "#000" }}>
-                      ₹{product.price?.toLocaleString("en-IN")}
-                      {product.compare_at_price && (
-                        <span style={{ marginLeft: "6px", fontSize: "0.72rem", color: "#999", textDecoration: "line-through" }}>
-                          ₹{product.compare_at_price.toLocaleString("en-IN")}
+                      {catalogStatus === "upcoming" ? (
+                        <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "#b45309", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                          Upcoming
+                          {product.price > 0 && (
+                            <span style={{ display: "block", fontSize: "0.68rem", color: "#888", fontWeight: 500 }}>
+                              (Planned: ₹{product.price?.toLocaleString("en-IN")})
+                            </span>
+                          )}
                         </span>
+                      ) : (
+                        <>
+                          ₹{product.price?.toLocaleString("en-IN")}
+                          {product.compare_at_price && (
+                            <span style={{ marginLeft: "6px", fontSize: "0.72rem", color: "#999", textDecoration: "line-through" }}>
+                              ₹{product.compare_at_price.toLocaleString("en-IN")}
+                            </span>
+                          )}
+                        </>
                       )}
                     </td>
 
                     {/* Status */}
                     <td style={{ padding: "10px 16px" }}>
-                      <span style={{
-                        fontSize: "0.65rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
-                        padding: "3px 8px",
-                        border: `1px solid ${product.is_active ? "#16a34a" : "#dc2626"}`,
-                        color: product.is_active ? "#16a34a" : "#dc2626",
-                      }}>
-                        {product.is_active ? "Active" : "Draft"}
-                      </span>
+                      <AdminProductStatusToggle
+                        productId={product.id}
+                        initialStatus={catalogStatus}
+                      />
                     </td>
 
                     {/* Date */}

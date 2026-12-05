@@ -8,6 +8,7 @@ import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
 import { flyProductToBasket } from "@/lib/cart-flight";
+import { isUpcomingProduct } from "@/lib/product-status";
 import { Info } from "lucide-react";
 
 interface ProductDetailsProps {
@@ -85,9 +86,10 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
     ? variants.find((v) => v.size === selectedSize)
     : null;
 
-  // Determine current price (variant might have price override)
+  // Determine current price & upcoming status
+  const isUpcoming = isUpcomingProduct(product);
   const currentPrice = selectedVariant?.price_override ?? product.price;
-  const isOutOfStock = !!(selectedSize && (!selectedVariant || selectedVariant.stock <= 0));
+  const isOutOfStock = !isUpcoming && !!(selectedSize && (!selectedVariant || selectedVariant.stock <= 0));
 
   // Determine if product is a T-Shirt or Boxy Fit apparel
   const isTee =
@@ -258,21 +260,56 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
           {product.name}
         </h1>
 
-        <div className="flex items-center gap-4 mb-8">
-          <span className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight">
-            INR {currentPrice.toLocaleString("en-IN")}
-          </span>
-          {product.compare_at_price && (
-            <span className="text-base sm:text-lg text-white/40 line-through">
-              INR {product.compare_at_price.toLocaleString("en-IN")}
+        {isUpcoming ? (
+          <div className="mb-8 inline-flex items-center gap-2.5 border border-amber-400/40 bg-amber-400/10 px-4 py-2 self-start">
+            <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+            <span className="font-display text-lg sm:text-xl font-bold uppercase tracking-widest text-amber-400">
+              Upcoming
             </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-4 mb-8">
+            <span className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight">
+              INR {currentPrice.toLocaleString("en-IN")}
+            </span>
+            {product.compare_at_price && (
+              <span className="text-base sm:text-lg text-white/40 line-through">
+                INR {product.compare_at_price.toLocaleString("en-IN")}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="text-sm sm:text-base text-sxtn-gray-200 mb-10 leading-relaxed font-normal">
           <p>{product.description}</p>
         </div>
 
+        {isUpcoming ? (
+          <div className="mb-8 space-y-4">
+            <div className="p-4 border border-white/15 bg-white/[0.03] text-xs sm:text-sm text-white/75 leading-relaxed">
+              This drop is currently <strong className="text-white uppercase tracking-wider">Upcoming</strong> and not yet open for orders. Click <strong className="text-white">Notify Me</strong> below to receive an email with product details as soon as it goes live in our catalog.
+            </div>
+            <div className="flex items-center gap-3 w-full">
+              <div className="flex-1">
+                <NotifyMeModal
+                  productId={product.id}
+                  productName={product.name}
+                  availableSizes={sizes}
+                  mode="upcoming"
+                  triggerClassName="w-full h-14 flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-sm sm:text-base tracking-widest uppercase transition-colors"
+                  buttonLabel="Notify Me When Live"
+                />
+              </div>
+              <WishlistButton
+                productId={product.id}
+                productName={product.name}
+                variant="button"
+                className="shrink-0"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
         {/* Size Selector */}
         <div className="mb-10">
           <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
@@ -430,6 +467,8 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
               buttonLabel={`Notify Me When ${selectedSize || "Item"} Is Back`}
             />
           </div>
+        )}
+          </>
         )}
 
 

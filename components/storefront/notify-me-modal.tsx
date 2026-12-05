@@ -11,6 +11,7 @@ interface NotifyMeModalProps {
   availableSizes?: string[];
   triggerClassName?: string;
   buttonLabel?: string;
+  mode?: "restock" | "upcoming";
 }
 
 export function NotifyMeModal({
@@ -21,7 +22,9 @@ export function NotifyMeModal({
   availableSizes = [],
   triggerClassName,
   buttonLabel = "Notify Me",
+  mode = "restock",
 }: NotifyMeModalProps) {
+  const isUpcomingMode = mode === "upcoming";
   const [isOpen, setIsOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [selectedSize, setSelectedSize] = useState<string>(size || (availableSizes[0] ?? ""));
@@ -116,7 +119,15 @@ export function NotifyMeModal({
                   You&apos;re On The List!
                 </h3>
                 <p className="text-xs text-white/60">
-                  We&apos;ll email you at <span className="text-white font-medium">{email}</span> as soon as this item is restocked.
+                  {isUpcomingMode ? (
+                    <>
+                      We&apos;ll email you at <span className="text-white font-medium">{email}</span> as soon as this product launches in our catalog.
+                    </>
+                  ) : (
+                    <>
+                      We&apos;ll email you at <span className="text-white font-medium">{email}</span> as soon as this item is restocked.
+                    </>
+                  )}
                 </p>
               </div>
             ) : (
@@ -124,13 +135,23 @@ export function NotifyMeModal({
                 <div>
                   <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-amber-400 font-bold mb-2">
                     <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-                    Out of Stock Alert
+                    {isUpcomingMode ? "Upcoming Drop Alert" : "Out of Stock Alert"}
                   </div>
                   <h3 className="font-display text-xl uppercase tracking-wider font-bold">
-                    Notify Me When Available
+                    {isUpcomingMode ? "Notify Me When Live" : "Notify Me When Available"}
                   </h3>
                   <p className="text-xs text-white/50 mt-1 leading-relaxed">
-                    Leave your email to get instantly notified when <strong className="text-white">{productName}</strong> is restocked.
+                    {isUpcomingMode ? (
+                      <>
+                        Leave your email to get notified with product details as soon as{" "}
+                        <strong className="text-white">{productName}</strong> launches in our catalog.
+                      </>
+                    ) : (
+                      <>
+                        Leave your email to get instantly notified when{" "}
+                        <strong className="text-white">{productName}</strong> is restocked.
+                      </>
+                    )}
                   </p>
                 </div>
 

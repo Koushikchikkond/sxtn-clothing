@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { createStaticClient } from "@/lib/supabase/static";
 import { ProductDetails } from "@/components/storefront/product-details";
+import { isUpcomingProduct } from "@/lib/product-status";
 import { ShoppingBag } from "lucide-react";
 import type { Product, ProductImage, ProductVariant } from "@/types/database.types";
 
@@ -15,7 +16,7 @@ type ProductWithRelations = Product & {
   product_variants: ProductVariant[];
 };
 
-type SuggestionProduct = Pick<Product, "id" | "name" | "slug" | "price" | "compare_at_price"> & {
+type SuggestionProduct = Pick<Product, "id" | "name" | "slug" | "price" | "compare_at_price" | "tags"> & {
   product_images: Pick<ProductImage, "url" | "position">[];
 };
 
@@ -73,7 +74,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const { data: suggestionsRaw } = await supabase
     .from("products")
     .select(`
-      id, name, slug, price, compare_at_price,
+      id, name, slug, price, compare_at_price, tags,
       product_images ( url, position )
     `)
     .eq("is_active", true)
@@ -87,7 +88,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     const { data: fallbackRaw } = await supabase
       .from("products")
       .select(`
-        id, name, slug, price, compare_at_price,
+        id, name, slug, price, compare_at_price, tags,
         product_images ( url, position )
       `)
       .eq("is_active", true)
@@ -146,16 +147,24 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     <h3 className="font-display font-bold tracking-tight uppercase text-base sm:text-lg md:text-xl text-white leading-snug">
                       {s.name}
                     </h3>
-                    <div className="flex items-center gap-2.5 mt-1">
-                      <p className="font-display font-bold tracking-tight text-base sm:text-lg md:text-xl text-white">
-                        INR {s.price.toLocaleString("en-IN")}
-                      </p>
-                      {s.compare_at_price && (
-                        <p className="text-xs sm:text-sm text-white/40 line-through">
-                          INR {s.compare_at_price.toLocaleString("en-IN")}
+                    {isUpcomingProduct(s) ? (
+                      <div className="mt-1">
+                        <span className="font-display text-sm sm:text-base font-bold uppercase tracking-widest text-amber-400">
+                          Upcoming
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2.5 mt-1">
+                        <p className="font-display font-bold tracking-tight text-base sm:text-lg md:text-xl text-white">
+                          INR {s.price.toLocaleString("en-IN")}
                         </p>
-                      )}
-                    </div>
+                        {s.compare_at_price && (
+                          <p className="text-xs sm:text-sm text-white/40 line-through">
+                            INR {s.compare_at_price.toLocaleString("en-IN")}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </Link>
               );

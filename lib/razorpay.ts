@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateOrderPricing } from "@/lib/pricing";
+import { isUpcomingProduct } from "@/lib/product-status";
 
 export interface CreateOrderParams {
   amount: number; // in paise (e.g. 50000 = ₹500.00). Minimum 100 paise
@@ -186,7 +187,8 @@ export async function calculateVerifiedCartTotal(
         id,
         name,
         price,
-        is_active
+        is_active,
+        tags
       )
     `)
     .in("id", variantIds);
@@ -207,6 +209,7 @@ export async function calculateVerifiedCartTotal(
       name: string;
       price: number;
       is_active: boolean;
+      tags: string[] | null;
     } | null;
   };
 
@@ -253,6 +256,11 @@ export async function calculateVerifiedCartTotal(
       if (!variant.products.is_active) {
         throw new Error(
           `Product "${variant.products.name}" is currently unavailable or unlisted.`
+        );
+      }
+      if (isUpcomingProduct(variant.products)) {
+        throw new Error(
+          `Product "${variant.products.name}" is an upcoming drop and cannot be purchased yet.`
         );
       }
       // Prioritize price_override if set on variant, otherwise product base price

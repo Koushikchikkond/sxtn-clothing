@@ -4,6 +4,11 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "./image-upload";
 import { createClient } from "@/lib/supabase/client";
+import {
+  applyUpcomingTag,
+  getProductCatalogStatus,
+  type ProductCatalogStatus,
+} from "@/lib/product-status";
 
 // ── Bullet Editor ─────────────────────────────────────────────
 function BulletEditor({
@@ -184,6 +189,7 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [notifiedCount, setNotifiedCount] = useState(0);
 
   // Basic fields
   const [name, setName] = useState(initialProduct?.name ?? "");
@@ -195,7 +201,9 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   const [compareAtPrice, setCompareAtPrice] = useState(
     initialProduct?.compare_at_price != null ? String(initialProduct.compare_at_price) : ""
   );
-  const [isActive, setIsActive] = useState(initialProduct?.is_active ?? true);
+  const initialCatalogStatus = getProductCatalogStatus(initialProduct);
+  const [catalogStatus, setCatalogStatus] = useState<ProductCatalogStatus>(initialCatalogStatus);
+  const existingTags: string[] = Array.isArray(initialProduct?.tags) ? initialProduct.tags : [];
 
   // Images
   const initialImages = initialProduct?.product_images
@@ -386,14 +394,20 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         };
       });
 
+      const parsedPrice = price.trim() === "" ? 0 : parseFloat(price);
+      if (catalogStatus !== "upcoming" && (!price.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0)) {
+        throw new Error("Please enter a valid price for a Live product.");
+      }
+
       const productPayload = {
         name,
         slug,
         description,
-        price: parseFloat(price),
+        price: Number.isNaN(parsedPrice) ? 0 : parsedPrice,
         compare_at_price: compareAtPrice ? parseFloat(compareAtPrice) : null,
         category_id: resolvedCategoryId,
-        is_active: isActive,
+        is_active: catalogStatus !== "draft",
+        tags: applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
         features: features.length > 0 ? features : null,
         wash_care: washCare.length > 0 ? washCare : null,
         product_type: productType,
@@ -463,6 +477,29 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         }
       }
 
+      // Revalidate storefront cache and notify pending subscribers if moved from Upcoming -> Live
+      const wentLive =
+        isEditMode && initialCatalogStatus === "upcoming" && catalogStatus === "live";
+      try {
+        const syncRes = await fetch(`/api/admin/products/${productId}/catalog-status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: catalogStatus,
+            skipDbUpdate: true,
+            notifySubscribers: wentLive,
+          }),
+        });
+        if (syncRes.ok) {
+          const syncData = await syncRes.json().catch(() => ({}));
+          if (syncData.notifiedCount > 0) {
+            setNotifiedCount(syncData.notifiedCount);
+          }
+        }
+      } catch {
+        // Non-fatal: product row is already saved
+      }
+
       setSuccess(true);
       setTimeout(() => {
         router.push("/admin/products");
@@ -517,6 +554,11 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         <p style={{ fontSize: "1.5rem", fontWeight: 900, color: "#000" }}>
           ✓ {isEditMode ? "Product Updated!" : "Product Created!"}
         </p>
+        {notifiedCount > 0 && (
+          <p style={{ color: "#15803d", fontWeight: 700, marginTop: "8px" }}>
+            Launch notification emails sent to {notifiedCount} waiting subscriber{notifiedCount > 1 ? "s" : ""}!
+          </p>
+        )}
         <p style={{ color: "#555", marginTop: "8px" }}>Redirecting to products list…</p>
       </div>
     );
@@ -545,31 +587,65 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
       <section style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
           <h2 style={{ ...sectionHeadingStyle, flex: 1, margin: 0 }}>Basic Details</h2>
+        </div>
 
-          {/* Active / Draft Status */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "0.75rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-              Visibility:
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsActive(!isActive)}
-              style={{
-                padding: "6px 14px",
-                fontSize: "0.75rem",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                border: `2px solid ${isActive ? "#16a34a" : "#dc2626"}`,
-                background: isActive ? "#16a34a" : "#dc2626",
-                color: "#fff",
-                cursor: "pointer",
-                borderRadius: "3px",
-              }}
-            >
-              {isActive ? "● Active (Live in Store)" : "○ Draft (Hidden)"}
-            </button>
+        {/* Storefront Catalog Mode: Live Product / Upcoming / Draft */}
+        <div style={{ background: "#f9f9f9", border: "2px solid #000", padding: "14px" }}>
+          <label style={labelStyle}>Product Catalog Status *</label>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px" }}>
+            {[
+              {
+                key: "live" as const,
+                title: "● Live Product",
+                desc: "Shown in store · Order & Add to Cart enabled",
+                activeBg: "#16a34a",
+                activeBorder: "#15803d",
+              },
+              {
+                key: "upcoming" as const,
+                title: "⏳ Upcoming",
+                desc: "Shown in store · No price · Notify Me only",
+                activeBg: "#d97706",
+                activeBorder: "#b45309",
+              },
+              {
+                key: "draft" as const,
+                title: "○ Draft (Hidden)",
+                desc: "Hidden from storefront",
+                activeBg: "#dc2626",
+                activeBorder: "#b91c1c",
+              },
+            ].map((opt) => {
+              const selected = catalogStatus === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setCatalogStatus(opt.key)}
+                  style={{
+                    padding: "10px 12px",
+                    textAlign: "left",
+                    border: `2px solid ${selected ? opt.activeBorder : "#d4d4d4"}`,
+                    background: selected ? opt.activeBg : "#fff",
+                    color: selected ? "#fff" : "#111",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ fontSize: "0.78rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    {opt.title}
+                  </div>
+                  <div style={{ fontSize: "0.7rem", marginTop: "3px", opacity: selected ? 0.92 : 0.65 }}>
+                    {opt.desc}
+                  </div>
+                </button>
+              );
+            })}
           </div>
+          {isEditMode && initialCatalogStatus === "upcoming" && catalogStatus === "live" && (
+            <p style={{ fontSize: "0.75rem", color: "#15803d", fontWeight: 700, margin: "10px 0 0 0" }}>
+              ✓ Saving as Live Product will automatically email waiting subscribers with this product&apos;s image and shop link.
+            </p>
+          )}
         </div>
 
         <div
@@ -623,15 +699,17 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
           }}
         >
           <div>
-            <label style={labelStyle}>Price (₹)</label>
+            <label style={labelStyle}>
+              Price (₹) {catalogStatus === "upcoming" ? "(Optional while Upcoming — hidden in store)" : ""}
+            </label>
             <input
-              required
+              required={catalogStatus !== "upcoming"}
               type="number"
               min="0"
               step="1"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="e.g. 1299"
+              placeholder={catalogStatus === "upcoming" ? "Optional until live (hidden)" : "e.g. 1299"}
               style={inputStyle}
             />
           </div>

@@ -22,7 +22,7 @@ export default async function Home() {
     supabase
       .from("products")
       .select(`
-        id, name, slug, price, compare_at_price,
+        id, name, slug, price, compare_at_price, tags,
         product_images ( id, url, alt_text, position ),
         product_variants ( id, stock, size )
       `)

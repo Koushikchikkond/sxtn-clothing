@@ -661,3 +661,90 @@ export function getReturnStatusUpdateHtml(params: {
 
   return baseEmailWrapper(`Order #${shortId}: ${statusTitle} — 6XTN`, content);
 }
+
+/**
+ * 5. Upcoming Drop / Restock Live Notification Email (HTML + CSS with Product T-Shirt Image)
+ */
+export function getProductLiveNotificationHtml(params: {
+  productName: string;
+  productSlug: string;
+  productImageUrl?: string | null;
+  price: number;
+  compareAtPrice?: number | null;
+  requestedSize?: string | null;
+}): string {
+  const {
+    productName,
+    productSlug,
+    productImageUrl,
+    price,
+    compareAtPrice,
+    requestedSize,
+  } = params;
+
+  const productUrl = `${SITE_URL}/products/${productSlug}`;
+
+  const content = `
+    <div style="text-align: center; margin-bottom: 20px;">
+      <span style="display: inline-block; background: #ffffff; color: #000000; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; padding: 5px 14px;">
+        NOW LIVE IN CATALOG
+      </span>
+    </div>
+
+    <h2 class="heading" style="text-align: center; text-transform: uppercase; letter-spacing: 0.04em;">
+      ${productName}
+    </h2>
+    <p class="lead" style="text-align: center; margin-bottom: 24px;">
+      You asked us to notify you when this piece arrived in the catalog. It&apos;s officially live and ready to order now.
+    </p>
+
+    <div style="background: #121212; border: 1px solid #262626; padding: 20px; margin-bottom: 24px; text-align: center;">
+      ${
+        productImageUrl
+          ? `
+        <a href="${productUrl}" target="_blank" style="display: inline-block; text-decoration: none;">
+          <img
+            src="${productImageUrl}"
+            alt="${productName}"
+            style="width: 100%; max-width: 320px; height: auto; aspect-ratio: 3 / 4; object-fit: cover; display: block; margin: 0 auto 18px auto; border: 1px solid #2a2a2a;"
+          />
+        </a>
+      `
+          : ""
+      }
+
+      <div style="font-size: 16px; font-weight: 800; color: #ffffff; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px;">
+        ${productName}
+      </div>
+
+      <div style="margin-bottom: 10px;">
+        <span style="font-size: 18px; font-weight: 800; color: #ffffff;">
+          INR ${Number(price || 0).toLocaleString("en-IN")}
+        </span>
+        ${
+          compareAtPrice && compareAtPrice > price
+            ? `<span style="font-size: 13px; color: #777777; text-decoration: line-through; margin-left: 8px;">INR ${Number(compareAtPrice).toLocaleString("en-IN")}</span>`
+            : ""
+        }
+      </div>
+
+      ${
+        requestedSize
+          ? `<div style="display: inline-block; background: #1f1f1f; border: 1px solid #333333; color: #cccccc; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; padding: 4px 10px;">Requested Size: ${requestedSize}</div>`
+          : ""
+      }
+    </div>
+
+    <div style="text-align: center; margin-bottom: 16px;">
+      <a href="${productUrl}" target="_blank" class="btn" style="background: #ffffff; color: #000000; padding: 14px 32px; font-weight: 800; letter-spacing: 0.14em;">
+        Shop Now →
+      </a>
+    </div>
+
+    <p style="font-size: 11px; color: #666666; text-align: center; margin: 0;">
+      Limited inventory available. Once sold out, restocks are not guaranteed.
+    </p>
+  `;
+
+  return baseEmailWrapper(`${productName} Is Now Live — 6XTN`, content);
+}

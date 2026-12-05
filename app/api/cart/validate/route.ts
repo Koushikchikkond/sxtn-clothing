@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isUpcomingProduct } from "@/lib/product-status";
 
 export const runtime = "nodejs";
 
@@ -44,7 +45,8 @@ export async function POST(req: NextRequest) {
           id,
           name,
           slug,
-          is_active
+          is_active,
+          tags
         )
       `)
       .in("id", variantIds);
@@ -62,15 +64,17 @@ export async function POST(req: NextRequest) {
     const results: CartValidationResult[] = items.map((cartItem) => {
       const variant = variantMap.get(cartItem.variantId);
 
-      // Case 1: Variant deleted, or parent product unlisted / inactive / deleted
-      if (!variant || !variant.products || variant.products.is_active === false) {
+      // Case 1: Variant deleted, unlisted/inactive, or marked upcoming
+      if (!variant || !variant.products || variant.products.is_active === false || isUpcomingProduct(variant.products)) {
         allAvailable = false;
         return {
           variantId: cartItem.variantId,
           status: "removed",
           currentStock: 0,
           productName: variant?.products?.name || "Item",
-          message: "Removed from catalog",
+          message: isUpcomingProduct(variant?.products)
+            ? "Upcoming drop — not available for purchase yet"
+            : "Removed from catalog",
         };
       }
 

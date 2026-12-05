@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ProductForm } from "@/components/admin/product-form";
+import { getProductCatalogStatus } from "@/lib/product-status";
 
 export const metadata = { title: "Edit Product — 6XTN Admin" };
 
@@ -58,12 +59,27 @@ export default async function AdminProductEditPage({
                 letterSpacing: "0.08em",
                 textTransform: "uppercase",
                 padding: "2px 8px",
-                border: `1px solid ${(product as any).is_active ? "#16a34a" : "#dc2626"}`,
-                color: (product as any).is_active ? "#16a34a" : "#dc2626",
+                border: `1px solid ${
+                  getProductCatalogStatus(product as any) === "live"
+                    ? "#16a34a"
+                    : getProductCatalogStatus(product as any) === "upcoming"
+                    ? "#d97706"
+                    : "#dc2626"
+                }`,
+                color:
+                  getProductCatalogStatus(product as any) === "live"
+                    ? "#16a34a"
+                    : getProductCatalogStatus(product as any) === "upcoming"
+                    ? "#b45309"
+                    : "#dc2626",
                 borderRadius: "2px",
               }}
             >
-              {(product as any).is_active ? "Active" : "Draft"}
+              {getProductCatalogStatus(product as any) === "live"
+                ? "Live Product"
+                : getProductCatalogStatus(product as any) === "upcoming"
+                ? "Upcoming"
+                : "Draft"}
             </span>
           </div>
           <h1

@@ -4,6 +4,7 @@ import {
   getOrderStatusUpdateHtml,
   getPaymentFailedHtml,
   getReturnStatusUpdateHtml,
+  getProductLiveNotificationHtml,
   EmailOrderItem,
   EmailAddress,
 } from "./templates";
@@ -288,6 +289,47 @@ export async function sendReturnStatusEmail(params: {
     return {
       success: false,
       error: err instanceof Error ? err.message : "Failed to send return status email",
+    };
+  }
+}
+
+/**
+ * Send Product Live / Back-in-Catalog Notification Email (with T-shirt image)
+ */
+export async function sendProductLiveNotificationEmail(params: {
+  to: string;
+  productName: string;
+  productSlug: string;
+  productImageUrl?: string | null;
+  price: number;
+  compareAtPrice?: number | null;
+  requestedSize?: string | null;
+}) {
+  const resend = getResendClient();
+  if (!resend) return { success: false, skipped: true, error: "RESEND_API_KEY missing" };
+
+  try {
+    const html = getProductLiveNotificationHtml(params);
+    const sender = getSenderEmail("updates");
+
+    const { data, error } = await resend.emails.send({
+      from: sender,
+      to: [params.to],
+      subject: `${params.productName} Is Now Live — 6XTN`,
+      html,
+    });
+
+    if (error) {
+      console.error("[Resend] Failed to send product live notification email:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, id: data?.id };
+  } catch (err: unknown) {
+    console.error("[Resend] Unexpected error sending product live email:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to send product live email",
     };
   }
 }

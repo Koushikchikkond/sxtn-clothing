@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Bookmark, ShoppingBag } from "lucide-react";
 import { useWishlistStore } from "@/lib/stores/wishlist.store";
+import { isUpcomingProduct } from "@/lib/product-status";
 
 interface WishlistProduct {
   product_id: string;
@@ -17,6 +18,7 @@ interface WishlistProduct {
     slug: string;
     price: number;
     compare_at_price: number | null;
+    tags: string[] | null;
     product_images: { url: string; position: number }[];
   } | null;
 }
@@ -37,7 +39,7 @@ export default function WishlistPage() {
         product_id,
         created_at,
         products (
-          id, name, slug, price, compare_at_price,
+          id, name, slug, price, compare_at_price, tags,
           product_images ( url, position )
         )
       `)
@@ -135,16 +137,22 @@ export default function WishlistPage() {
                       {products.name}
                     </p>
                   </Link>
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-display font-bold text-base sm:text-lg text-white">
-                      INR {products.price.toLocaleString("en-IN")}
+                  {isUpcomingProduct(products) ? (
+                    <span className="font-display text-sm font-bold uppercase tracking-widest text-amber-400 block">
+                      Upcoming
                     </span>
-                    {products.compare_at_price && (
-                      <span className="text-xs sm:text-sm text-white/40 line-through">
-                        INR {products.compare_at_price.toLocaleString("en-IN")}
+                  ) : (
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-display font-bold text-base sm:text-lg text-white">
+                        INR {products.price.toLocaleString("en-IN")}
                       </span>
-                    )}
-                  </div>
+                      {products.compare_at_price && (
+                        <span className="text-xs sm:text-sm text-white/40 line-through">
+                          INR {products.compare_at_price.toLocaleString("en-IN")}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Product, ProductImage } from "@/types/database.types";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
+import { isUpcomingProduct } from "@/lib/product-status";
 
 export type ProductWithImages = Product & {
   product_images: ProductImage[];
@@ -32,10 +33,11 @@ export function ProductCard({ product }: ProductCardProps) {
   const hasMultiple = sortedImages.length > 1;
   const currentImage = sortedImages[currentIdx] || sortedImages[0];
 
-  // Stock evaluation
+  // Stock & catalog status evaluation
+  const isUpcoming = isUpcomingProduct(product);
   const variants = product.product_variants || [];
   const isOutOfStock =
-    variants.length > 0 && variants.every((v) => (v.stock ?? 0) <= 0);
+    !isUpcoming && variants.length > 0 && variants.every((v) => (v.stock ?? 0) <= 0);
   const availableSizes = variants.map((v) => v.size).filter(Boolean);
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -128,7 +130,11 @@ export function ProductCard({ product }: ProductCardProps) {
           )}
 
           {/* Badges */}
-          {isOutOfStock ? (
+          {isUpcoming ? (
+            <div className="absolute top-3 left-3 bg-white text-black px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest z-10 shadow-lg">
+              Upcoming
+            </div>
+          ) : isOutOfStock ? (
             <div className="absolute top-3 left-3 bg-red-600 text-white px-2 py-1 text-[10px] font-bold uppercase tracking-widest z-10 shadow-lg">
               Out of Stock
             </div>
@@ -151,26 +157,35 @@ export function ProductCard({ product }: ProductCardProps) {
               size="sm"
             />
           </div>
-          <div className="flex items-center gap-2.5">
-            <span className="font-display text-base sm:text-lg md:text-xl font-bold text-white tracking-tight">
-              INR {product.price.toLocaleString("en-IN")}
-            </span>
-            {product.compare_at_price && (
-              <span className="text-xs sm:text-sm text-white/40 line-through">
-                INR {product.compare_at_price.toLocaleString("en-IN")}
+          {isUpcoming ? (
+            <div className="flex items-center">
+              <span className="font-display text-sm sm:text-base font-bold uppercase tracking-widest text-amber-400">
+                Upcoming
               </span>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <span className="font-display text-base sm:text-lg md:text-xl font-bold text-white tracking-tight">
+                INR {product.price.toLocaleString("en-IN")}
+              </span>
+              {product.compare_at_price && (
+                <span className="text-xs sm:text-sm text-white/40 line-through">
+                  INR {product.compare_at_price.toLocaleString("en-IN")}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </Link>
 
-      {/* Notify Me trigger if item is out of stock */}
-      {isOutOfStock && (
+      {/* Notify Me trigger if item is upcoming or out of stock */}
+      {(isUpcoming || isOutOfStock) && (
         <div className="px-2 pt-2">
           <NotifyMeModal
             productId={product.id}
             productName={product.name}
             availableSizes={availableSizes}
+            mode={isUpcoming ? "upcoming" : "restock"}
             triggerClassName="w-full h-9 flex items-center justify-center gap-1.5 bg-white/10 hover:bg-white text-white hover:text-black text-xs font-bold uppercase tracking-widest border border-white/20 transition-all rounded-none"
             buttonLabel="Notify Me"
           />
