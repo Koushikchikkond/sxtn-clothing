@@ -6,9 +6,12 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export interface SizeGuideEntry {
   size: string;
-  chest: string | number;
-  length: string | number;
+  length?: string | number;
+  chest?: string | number;
   shoulder?: string | number;
+  sleeves?: string | number;
+  bust?: string | number;
+  waist?: string | number;
 }
 
 export type Database = {

@@ -9,6 +9,7 @@ import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
 import { flyProductToBasket } from "@/lib/cart-flight";
 import { isUpcomingProduct } from "@/lib/product-status";
+import { SIZE_MEASURES, getActiveMeasuresFromChart } from "@/lib/size-guide";
 import { Info } from "lucide-react";
 
 interface ProductDetailsProps {
@@ -124,6 +125,12 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
       : isHoodie
       ? defaultHoodieChart
       : defaultTeeChart;
+
+  const detectedMeasures = getActiveMeasuresFromChart(activeSizeChart);
+  const visibleMeasures =
+    detectedMeasures.length > 0
+      ? SIZE_MEASURES.filter((m) => detectedMeasures.includes(m.key))
+      : SIZE_MEASURES.slice(0, 2); // Length & Chest fallback
 
   function handleFitGuideConfirm() {
     handleAddToCart(true);
@@ -280,7 +287,7 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
           </div>
         )}
 
-        <div className="text-sm sm:text-base text-sxtn-gray-200 mb-10 leading-relaxed font-normal">
+        <div className="text-sm sm:text-base text-sxtn-gray-200 mb-10 leading-relaxed font-normal uppercase">
           <p>{product.description}</p>
         </div>
 
@@ -480,7 +487,7 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
               <h4 className="font-display text-sm font-bold uppercase tracking-widest text-white mb-4">Features</h4>
               <ul className="space-y-2.5">
                 {product.features.map((f, i) => (
-                  <li key={i} className="flex items-start gap-3 text-sm sm:text-base text-sxtn-gray-200 leading-relaxed">
+                  <li key={i} className="flex items-start gap-3 text-sm sm:text-base text-sxtn-gray-200 leading-relaxed uppercase">
                     <span className="mt-2 h-1.5 w-1.5 rounded-full bg-white/60 shrink-0" />
                     {f}
                   </li>
@@ -495,7 +502,7 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
               <h4 className="font-display text-sm font-bold uppercase tracking-widest text-white mb-4">Composition &amp; Wash Care</h4>
               <ul className="space-y-2.5">
                 {product.wash_care.map((w, i) => (
-                  <li key={i} className="flex items-start gap-3 text-sm sm:text-base text-sxtn-gray-200 leading-relaxed">
+                  <li key={i} className="flex items-start gap-3 text-sm sm:text-base text-sxtn-gray-200 leading-relaxed uppercase">
                     <span className="mt-2 h-1.5 w-1.5 rounded-full bg-white/60 shrink-0" />
                     {w}
                   </li>
@@ -507,9 +514,9 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
           {/* Size Chart */}
           <div className="border-t border-white/10 pt-6">
             <h4 className="font-display text-sm font-bold uppercase tracking-widest text-white mb-4">
-              Size Guide {isHoodie ? "(Hoodie)" : "(T-Shirt)"}
+              Size Guide
             </h4>
-            
+
             <div className="overflow-x-auto border border-white/10 rounded-sm">
               <table className="w-full text-sm sm:text-base text-left whitespace-nowrap">
                 <thead className="bg-white/5 border-b border-white/10">
@@ -531,50 +538,24 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10">
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-4 py-3 font-medium text-white border-r border-white/10">Chest</td>
-                    {activeSizeChart.map((entry, idx) => (
-                      <td
-                        key={`chest-${entry.size}`}
-                        className={cn(
-                          "px-4 py-3 text-sxtn-gray-300 text-center",
-                          idx < activeSizeChart.length - 1 && "border-r border-white/10"
-                        )}
-                      >
-                        {entry.chest || "—"}
+                  {visibleMeasures.map((measure) => (
+                    <tr key={measure.key} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 font-medium text-white border-r border-white/10">
+                        {measure.label}
                       </td>
-                    ))}
-                  </tr>
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-4 py-3 font-medium text-white border-r border-white/10">Length</td>
-                    {activeSizeChart.map((entry, idx) => (
-                      <td
-                        key={`length-${entry.size}`}
-                        className={cn(
-                          "px-4 py-3 text-sxtn-gray-300 text-center",
-                          idx < activeSizeChart.length - 1 && "border-r border-white/10"
-                        )}
-                      >
-                        {entry.length || "—"}
-                      </td>
-                    ))}
-                  </tr>
-                  {isHoodie && (
-                    <tr className="hover:bg-white/[0.02] transition-colors">
-                      <td className="px-4 py-3 font-medium text-white border-r border-white/10">Shoulder</td>
                       {activeSizeChart.map((entry, idx) => (
                         <td
-                          key={`shoulder-${entry.size}`}
+                          key={`${measure.key}-${entry.size}`}
                           className={cn(
                             "px-4 py-3 text-sxtn-gray-300 text-center",
                             idx < activeSizeChart.length - 1 && "border-r border-white/10"
                           )}
                         >
-                          {entry.shoulder || "—"}
+                          {entry[measure.key] || "—"}
                         </td>
                       ))}
                     </tr>
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>

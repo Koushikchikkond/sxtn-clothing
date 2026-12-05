@@ -9,6 +9,12 @@ import {
   getProductCatalogStatus,
   type ProductCatalogStatus,
 } from "@/lib/product-status";
+import {
+  ALL_MEASURE_KEYS,
+  SIZE_MEASURES,
+  getActiveMeasuresFromChart,
+  type SizeMeasureKey,
+} from "@/lib/size-guide";
 
 // ── Bullet Editor ─────────────────────────────────────────────
 function BulletEditor({
@@ -25,7 +31,7 @@ function BulletEditor({
   const [draft, setDraft] = useState("");
 
   const add = () => {
-    const trimmed = draft.trim();
+    const trimmed = draft.trim().toUpperCase();
     if (!trimmed) return;
     onChange([...items, trimmed]);
     setDraft("");
@@ -85,10 +91,10 @@ function BulletEditor({
         <input
           type="text"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(e.target.value.toUpperCase())}
           onKeyDown={handleKey}
           placeholder={placeholder}
-          style={{ ...inputStyle, flex: 1 }}
+          style={{ ...inputStyle, flex: 1, textTransform: "uppercase" }}
         />
         <button
           type="button"
@@ -154,24 +160,14 @@ interface VariantItem {
   stock: number;
 }
 
-const DEFAULT_TSHIRT_MEASUREMENTS: Record<string, { chest: string; length: string; shoulder?: string }> = {
-  XS:    { chest: "44", length: "23" },
-  S:     { chest: "46", length: "24" },
-  M:     { chest: "48", length: "25" },
-  L:     { chest: "50", length: "26" },
-  XL:    { chest: "52", length: "27" },
-  "2XL": { chest: "54", length: "28" },
-  "3XL": { chest: "56", length: "29" },
-};
-
-const DEFAULT_HOODIE_MEASUREMENTS: Record<string, { chest: string; length: string; shoulder?: string }> = {
-  XS:    { chest: "44", length: "25", shoulder: "20" },
-  S:     { chest: "46", length: "26", shoulder: "21" },
-  M:     { chest: "48", length: "27", shoulder: "22" },
-  L:     { chest: "50", length: "28", shoulder: "23" },
-  XL:    { chest: "52", length: "29", shoulder: "24" },
-  "2XL": { chest: "54", length: "30", shoulder: "25" },
-  "3XL": { chest: "56", length: "31", shoulder: "26" },
+const DEFAULT_MEASURE_VALUES: Record<string, Partial<Record<SizeMeasureKey, string>>> = {
+  XS:    { length: "23", chest: "44", shoulder: "20" },
+  S:     { length: "24", chest: "46", shoulder: "21" },
+  M:     { length: "25", chest: "48", shoulder: "22" },
+  L:     { length: "26", chest: "50", shoulder: "23" },
+  XL:    { length: "27", chest: "52", shoulder: "24" },
+  "2XL": { length: "28", chest: "54", shoulder: "25" },
+  "3XL": { length: "29", chest: "56", shoulder: "26" },
 };
 
 interface ProductFormProps {
@@ -194,7 +190,9 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   // Basic fields
   const [name, setName] = useState(initialProduct?.name ?? "");
   const [slug, setSlug] = useState(initialProduct?.slug ?? "");
-  const [description, setDescription] = useState(initialProduct?.description ?? "");
+  const [description, setDescription] = useState(
+    (initialProduct?.description ?? "").toUpperCase()
+  );
   const [price, setPrice] = useState(
     initialProduct?.price != null ? String(initialProduct.price) : ""
   );
@@ -230,73 +228,80 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   const [newSizeName, setNewSizeName] = useState("");
   const [newSizeStock, setNewSizeStock] = useState("100");
 
-  // Product Type (tshirt or hoodie)
-  const [productType, setProductType] = useState<"tshirt" | "hoodie">(
-    initialProduct?.product_type === "hoodie" ? "hoodie" : "tshirt"
-  );
+  // Active measure columns for the size guide (defaults to all 6 on new products)
+  const [activeMeasures, setActiveMeasures] = useState<SizeMeasureKey[]>(() => {
+    const existingChart = initialProduct?.size_chart;
+    if (Array.isArray(existingChart) && existingChart.length > 0) {
+      const detected = getActiveMeasuresFromChart(existingChart);
+      return detected.length > 0 ? detected : [...ALL_MEASURE_KEYS];
+    }
+    return [...ALL_MEASURE_KEYS];
+  });
 
-  // Size Guide measurements map: { [size: string]: { chest: string; length: string; shoulder?: string } }
+  // Size Guide measurements map: { [size: string]: Partial<Record<SizeMeasureKey, string>> }
   const [sizeGuideMap, setSizeGuideMap] = useState<
-    Record<string, { chest: string; length: string; shoulder?: string }>
+    Record<string, Partial<Record<SizeMeasureKey, string>>>
   >(() => {
     const existingChart = initialProduct?.size_chart;
-    const initialMap: Record<string, { chest: string; length: string; shoulder?: string }> = {};
+    const initialMap: Record<string, Partial<Record<SizeMeasureKey, string>>> = {};
 
     if (Array.isArray(existingChart) && existingChart.length > 0) {
-      existingChart.forEach((item: any) => {
+      existingChart.forEach((item) => {
         if (item.size) {
-          initialMap[item.size] = {
-            chest: String(item.chest ?? ""),
-            length: String(item.length ?? ""),
-            shoulder: item.shoulder != null ? String(item.shoulder) : "",
-          };
+          const entry: Partial<Record<SizeMeasureKey, string>> = {};
+          ALL_MEASURE_KEYS.forEach((key) => {
+            entry[key] = item[key] != null ? String(item[key]) : "";
+          });
+          initialMap[item.size] = entry;
         }
       });
       return initialMap;
     }
 
-    const isHoodie = initialProduct?.product_type === "hoodie";
-    const defaults = isHoodie ? DEFAULT_HOODIE_MEASUREMENTS : DEFAULT_TSHIRT_MEASUREMENTS;
-    return { ...defaults };
+    const cloned: Record<string, Partial<Record<SizeMeasureKey, string>>> = {};
+    Object.entries(DEFAULT_MEASURE_VALUES).forEach(([sz, vals]) => {
+      cloned[sz] = { ...vals };
+    });
+    return cloned;
   });
 
   const updateSizeGuideField = (
     size: string,
-    field: "chest" | "length" | "shoulder",
+    field: SizeMeasureKey,
     val: string
   ) => {
     setSizeGuideMap((prev) => ({
       ...prev,
       [size]: {
-        chest: prev[size]?.chest ?? "",
-        length: prev[size]?.length ?? "",
-        shoulder: prev[size]?.shoulder ?? "",
+        ...(prev[size] ?? {}),
         [field]: val,
       },
     }));
   };
 
-  const handleProductTypeChange = (newType: "tshirt" | "hoodie") => {
-    setProductType(newType);
-    if (newType === "hoodie") {
-      setSizeGuideMap((prev) => {
-        const next = { ...prev };
-        Object.keys(next).forEach((s) => {
-          if (!next[s]?.shoulder && DEFAULT_HOODIE_MEASUREMENTS[s]?.shoulder) {
-            next[s] = {
-              ...next[s],
-              shoulder: DEFAULT_HOODIE_MEASUREMENTS[s].shoulder,
-            };
-          }
-        });
-        return next;
-      });
-    }
+  const removeMeasureColumn = (key: SizeMeasureKey) => {
+    setActiveMeasures((prev) => prev.filter((k) => k !== key));
   };
 
-  // Bullet points
-  const [features, setFeatures] = useState<string[]>(initialProduct?.features ?? []);
-  const [washCare, setWashCare] = useState<string[]>(initialProduct?.wash_care ?? []);
+  const restoreMeasureColumn = (key: SizeMeasureKey) => {
+    setActiveMeasures((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev, key];
+      return ALL_MEASURE_KEYS.filter((k) => next.includes(k));
+    });
+  };
+
+  // Bullet points (kept uppercase per storefront spec)
+  const [features, setFeatures] = useState<string[]>(() =>
+    Array.isArray(initialProduct?.features)
+      ? initialProduct.features.map((item: unknown) => String(item).toUpperCase())
+      : []
+  );
+  const [washCare, setWashCare] = useState<string[]>(() =>
+    Array.isArray(initialProduct?.wash_care)
+      ? initialProduct.wash_care.map((item: unknown) => String(item).toUpperCase())
+      : []
+  );
 
   // Category
   const [categoryId, setCategoryId] = useState<string>(initialProduct?.category_id ?? "");
@@ -333,17 +338,10 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
       { size: trimmed, stock: parseInt(newSizeStock, 10) || 0 },
     ]);
     if (!sizeGuideMap[trimmed]) {
-      const fallback =
-        (productType === "hoodie"
-          ? DEFAULT_HOODIE_MEASUREMENTS[trimmed]
-          : DEFAULT_TSHIRT_MEASUREMENTS[trimmed]) || { chest: "", length: "", shoulder: "" };
+      const fallback = DEFAULT_MEASURE_VALUES[trimmed] || {};
       setSizeGuideMap((prev) => ({
         ...prev,
-        [trimmed]: {
-          chest: fallback.chest || "",
-          length: fallback.length || "",
-          shoulder: fallback.shoulder || "",
-        },
+        [trimmed]: { ...fallback },
       }));
     }
     setNewSizeName("");
@@ -383,34 +381,45 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         resolvedCategoryId = (cat as any).id;
       }
 
-      // Prepare size_chart payload for all current variants
-      const sizeChartPayload = variantsList.map((v) => {
-        const m = sizeGuideMap[v.size] || { chest: "", length: "", shoulder: "" };
-        return {
-          size: v.size,
-          chest: m.chest || "",
-          length: m.length || "",
-          ...(productType === "hoodie" ? { shoulder: m.shoulder || "" } : {}),
-        };
-      });
+      // Prepare size_chart payload for all current variants using only active measure columns
+      const sizeChartPayload =
+        activeMeasures.length > 0
+          ? variantsList.map((v) => {
+              const m = sizeGuideMap[v.size] || {};
+              const entry: { size: string } & Partial<Record<SizeMeasureKey, string>> = {
+                size: v.size,
+              };
+              activeMeasures.forEach((key) => {
+                entry[key] = m[key] ?? "";
+              });
+              return entry;
+            })
+          : [];
 
       const parsedPrice = price.trim() === "" ? 0 : parseFloat(price);
       if (catalogStatus !== "upcoming" && (!price.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0)) {
         throw new Error("Please enter a valid price for a Live product.");
       }
 
+      const uppercaseFeatures = features
+        .map((item) => item.trim().toUpperCase())
+        .filter(Boolean);
+      const uppercaseWashCare = washCare
+        .map((item) => item.trim().toUpperCase())
+        .filter(Boolean);
+
       const productPayload = {
         name,
         slug,
-        description,
+        description: description.trim().toUpperCase(),
         price: Number.isNaN(parsedPrice) ? 0 : parsedPrice,
         compare_at_price: compareAtPrice ? parseFloat(compareAtPrice) : null,
         category_id: resolvedCategoryId,
         is_active: catalogStatus !== "draft",
         tags: applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
-        features: features.length > 0 ? features : null,
-        wash_care: washCare.length > 0 ? washCare : null,
-        product_type: productType,
+        features: uppercaseFeatures.length > 0 ? uppercaseFeatures : null,
+        wash_care: uppercaseWashCare.length > 0 ? uppercaseWashCare : null,
+        product_type: initialProduct?.product_type || "tshirt",
         size_chart: sizeChartPayload.length > 0 ? sizeChartPayload : null,
         updated_at: new Date().toISOString(),
       };
@@ -684,10 +693,10 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
           <textarea
             required
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => setDescription(e.target.value.toUpperCase())}
             rows={4}
-            placeholder="Describe the product, fit, and materials…"
-            style={{ ...inputStyle, resize: "vertical" }}
+            placeholder="DESCRIBE THE PRODUCT, FIT, AND MATERIALS…"
+            style={{ ...inputStyle, resize: "vertical", textTransform: "uppercase" }}
           />
         </div>
 
@@ -929,153 +938,151 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
           </button>
         </div>
 
-        {/* ── Type & Size Guide Sub-Block ──────────────── */}
-        <div style={{ marginTop: "12px", paddingTop: "20px", borderTop: "2px dashed #e5e5e5", display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div>
-            <label style={labelStyle}>Product Apparel Type</label>
-            <div style={{ display: "flex", gap: "10px", marginTop: "4px" }}>
-              <button
-                type="button"
-                onClick={() => handleProductTypeChange("tshirt")}
-                style={{
-                  padding: "10px 22px",
-                  border: "2px solid #000",
-                  background: productType === "tshirt" ? "#000" : "#fff",
-                  color: productType === "tshirt" ? "#fff" : "#000",
-                  fontWeight: 800,
-                  fontSize: "0.85rem",
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  cursor: "pointer",
-                }}
-              >
-                {productType === "tshirt" ? "✓ T-Shirt" : "T-Shirt"}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleProductTypeChange("hoodie")}
-                style={{
-                  padding: "10px 22px",
-                  border: "2px solid #000",
-                  background: productType === "hoodie" ? "#000" : "#fff",
-                  color: productType === "hoodie" ? "#fff" : "#000",
-                  fontWeight: 800,
-                  fontSize: "0.85rem",
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  cursor: "pointer",
-                }}
-              >
-                {productType === "hoodie" ? "✓ Hoodie" : "Hoodie"}
-              </button>
-            </div>
-            <p style={{ fontSize: "0.75rem", color: "#666", marginTop: "6px" }}>
-              {productType === "hoodie"
-                ? "Hoodie mode: Size guide includes Chest, Length, and Shoulder columns."
-                : "T-Shirt mode: Size guide includes Chest and Length columns."}
-            </p>
+        {/* ── Size Guide Sub-Block (All 6 removable measures) ── */}
+        <div style={{ marginTop: "12px", paddingTop: "20px", borderTop: "2px dashed #e5e5e5", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "6px" }}>
+            <label style={{ ...labelStyle, margin: 0 }}>
+              Size Guide Measurements (Inches)
+            </label>
+            <span style={{ fontSize: "0.75rem", color: "#666" }}>
+              Remove any measure column not needed for this garment
+            </span>
           </div>
 
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "8px", flexWrap: "wrap", gap: "6px" }}>
-              <label style={{ ...labelStyle, margin: 0 }}>
-                Size Guide Measurements (Inches)
-              </label>
-              <span style={{ fontSize: "0.75rem", color: "#666" }}>
-                Manual measurements for each size
-              </span>
-            </div>
+          {(() => {
+            const activeMeasureDefs = SIZE_MEASURES.filter((m) =>
+              activeMeasures.includes(m.key)
+            );
+            const removedMeasureDefs = SIZE_MEASURES.filter(
+              (m) => !activeMeasures.includes(m.key)
+            );
 
-            <div style={{ border: "2px solid #000", background: "#fff", overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr style={{ background: "#000", color: "#fff" }}>
-                    <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", width: "120px" }}>
-                      Size
-                    </th>
-                    <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                      Chest (in)
-                    </th>
-                    <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                      Length (in)
-                    </th>
-                    {productType === "hoodie" && (
-                      <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                        Shoulder (in)
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {variantsList.length === 0 ? (
-                    <tr>
-                      <td colSpan={productType === "hoodie" ? 4 : 3} style={{ padding: "16px", textAlign: "center", color: "#888", fontSize: "0.85rem" }}>
-                        No sizes added. Add sizes in the table above first.
-                      </td>
-                    </tr>
-                  ) : (
-                    variantsList.map((v) => {
-                      const m = sizeGuideMap[v.size] || { chest: "", length: "", shoulder: "" };
-                      return (
-                        <tr key={v.size} style={{ borderBottom: "1px solid #eee" }}>
-                          <td style={{ padding: "10px 14px", fontWeight: 800, fontSize: "0.95rem" }}>
-                            {v.size}
-                          </td>
-                          <td style={{ padding: "10px 14px" }}>
-                            <input
-                              type="text"
-                              value={m.chest}
-                              onChange={(e) => updateSizeGuideField(v.size, "chest", e.target.value)}
-                              placeholder="e.g. 46"
-                              style={{
-                                width: "110px",
-                                padding: "6px 10px",
-                                border: "1px solid #000",
-                                fontSize: "0.9rem",
-                                fontWeight: 700,
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: "10px 14px" }}>
-                            <input
-                              type="text"
-                              value={m.length}
-                              onChange={(e) => updateSizeGuideField(v.size, "length", e.target.value)}
-                              placeholder="e.g. 24"
-                              style={{
-                                width: "110px",
-                                padding: "6px 10px",
-                                border: "1px solid #000",
-                                fontSize: "0.9rem",
-                                fontWeight: 700,
-                              }}
-                            />
-                          </td>
-                          {productType === "hoodie" && (
-                            <td style={{ padding: "10px 14px" }}>
-                              <input
-                                type="text"
-                                value={m.shoulder || ""}
-                                onChange={(e) => updateSizeGuideField(v.size, "shoulder", e.target.value)}
-                                placeholder="e.g. 21"
+            return (
+              <>
+                {removedMeasureDefs.length > 0 && (
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+                    <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#666", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      Add back:
+                    </span>
+                    {removedMeasureDefs.map((measure) => (
+                      <button
+                        key={measure.key}
+                        type="button"
+                        onClick={() => restoreMeasureColumn(measure.key)}
+                        style={{
+                          padding: "4px 10px",
+                          border: "1px solid #000",
+                          background: "#fff",
+                          color: "#000",
+                          fontSize: "0.72rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                          cursor: "pointer",
+                        }}
+                      >
+                        + {measure.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ border: "2px solid #000", background: "#fff", overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr style={{ background: "#000", color: "#fff" }}>
+                        <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", width: "90px" }}>
+                          Size
+                        </th>
+                        {activeMeasureDefs.map((measure) => (
+                          <th
+                            key={measure.key}
+                            style={{
+                              padding: "10px 12px",
+                              textAlign: "left",
+                              fontSize: "0.72rem",
+                              fontWeight: 800,
+                              letterSpacing: "0.08em",
+                              textTransform: "uppercase",
+                              minWidth: "140px",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                              <span>{measure.label} (in)</span>
+                              <button
+                                type="button"
+                                onClick={() => removeMeasureColumn(measure.key)}
+                                title={`Remove ${measure.label} column`}
                                 style={{
-                                  width: "110px",
-                                  padding: "6px 10px",
-                                  border: "1px solid #000",
-                                  fontSize: "0.9rem",
-                                  fontWeight: 700,
+                                  background: "transparent",
+                                  color: "#ff6b6b",
+                                  border: "1px solid #555",
+                                  padding: "2px 6px",
+                                  fontSize: "0.65rem",
+                                  fontWeight: 800,
+                                  letterSpacing: "0.05em",
+                                  textTransform: "uppercase",
+                                  cursor: "pointer",
+                                  whiteSpace: "nowrap",
                                 }}
-                              />
-                            </td>
-                          )}
+                              >
+                                × Remove
+                              </button>
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {variantsList.length === 0 ? (
+                        <tr>
+                          <td colSpan={activeMeasureDefs.length + 1} style={{ padding: "16px", textAlign: "center", color: "#888", fontSize: "0.85rem" }}>
+                            No sizes added. Add sizes in the table above first.
+                          </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      ) : activeMeasureDefs.length === 0 ? (
+                        <tr>
+                          <td colSpan={1} style={{ padding: "16px", textAlign: "center", color: "#888", fontSize: "0.85rem" }}>
+                            All measure columns removed. Restore a measure above or submit without a size guide.
+                          </td>
+                        </tr>
+                      ) : (
+                        variantsList.map((v) => {
+                          const m = sizeGuideMap[v.size] || {};
+                          return (
+                            <tr key={v.size} style={{ borderBottom: "1px solid #eee" }}>
+                              <td style={{ padding: "10px 14px", fontWeight: 800, fontSize: "0.95rem" }}>
+                                {v.size}
+                              </td>
+                              {activeMeasureDefs.map((measure) => (
+                                <td key={measure.key} style={{ padding: "10px 12px" }}>
+                                  <input
+                                    type="text"
+                                    value={m[measure.key] ?? ""}
+                                    onChange={(e) =>
+                                      updateSizeGuideField(v.size, measure.key, e.target.value)
+                                    }
+                                    placeholder={measure.placeholder}
+                                    style={{
+                                      width: "110px",
+                                      padding: "6px 10px",
+                                      border: "1px solid #000",
+                                      fontSize: "0.9rem",
+                                      fontWeight: 700,
+                                    }}
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
         </div>
       </section>
 
