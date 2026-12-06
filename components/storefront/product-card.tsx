@@ -81,7 +81,7 @@ export function ProductCard({ product }: ProductCardProps) {
         className="block"
       >
         <div
-          className="relative aspect-[3/4] mb-3 bg-sxtn-gray-900 overflow-hidden select-none"
+          className="relative aspect-[3/4] mb-2 bg-sxtn-gray-900 overflow-hidden select-none"
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
@@ -145,31 +145,31 @@ export function ProductCard({ product }: ProductCardProps) {
           ) : null}
         </div>
 
-        <div className="pt-2 pb-1 px-2 space-y-1.5">
+        <div className="pt-0.5 pb-1 px-2.5 sm:px-3 space-y-0.5">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="font-display text-base sm:text-lg md:text-xl font-bold tracking-tight uppercase text-white leading-snug">
+            <h3 className="font-sans text-[13px] sm:text-sm font-medium tracking-[-0.01em] text-white leading-snug">
               {product.name}
             </h3>
             <WishlistButton
               productId={product.id}
               productName={product.name}
-              className="shrink-0 mt-0.5"
+              className="shrink-0 -mt-1"
               size="sm"
             />
           </div>
           {isUpcoming ? (
             <div className="flex items-center">
-              <span className="font-display text-sm sm:text-base font-bold uppercase tracking-widest text-amber-400">
+              <span className="font-sans text-xs sm:text-[13px] font-medium uppercase tracking-wider text-amber-400">
                 Upcoming
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5">
-              <span className="font-display text-base sm:text-lg md:text-xl font-bold text-white tracking-tight">
+            <div className="flex items-center gap-2">
+              <span className="font-sans text-xs sm:text-[13px] font-normal text-white/60 tracking-normal">
                 INR {product.price.toLocaleString("en-IN")}
               </span>
               {product.compare_at_price && (
-                <span className="text-xs sm:text-sm text-white/40 line-through">
+                <span className="font-sans text-[11px] sm:text-xs font-normal text-white/35 line-through">
                   INR {product.compare_at_price.toLocaleString("en-IN")}
                 </span>
               )}

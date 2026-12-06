@@ -3,8 +3,17 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { HeroBannerSlide } from "@/lib/hero-banner";
+import type { HeroBannerSlide, HeroBannerTag } from "@/lib/hero-banner";
+import { createClient } from "@/lib/supabase/client";
 import { CommunityGalleryManager } from "@/components/admin/community-gallery-manager";
+
+interface CatalogProductOption {
+  id: string;
+  name: string;
+  slug: string;
+  image_url: string;
+  is_active: boolean;
+}
 
 interface HeroBannerData {
   desktop_url: string;
@@ -36,13 +45,33 @@ export default function AdminHeroBannerPage() {
   const [previewIdx, setPreviewIdx] = useState(0);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
 
-  // Load current banner config on mount
+  // Optional product tagging state (Desktop & Mobile per slide)
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProductOption[]>([]);
+  const [taggingTarget, setTaggingTarget] = useState<{
+    slideId: string;
+    view: "desktop" | "mobile";
+  } | null>(null);
+  const [selectedTag, setSelectedTag] = useState<{
+    slideId: string;
+    view: "desktop" | "mobile";
+    tagId: string;
+  } | null>(null);
+
+  // Load current banner config + catalog products on mount
   useEffect(() => {
-    async function loadBanner() {
+    async function loadInitialData() {
       try {
-        const res = await fetch("/api/admin/hero-banner");
-        if (res.ok) {
-          const data = await res.json();
+        const supabase = createClient();
+        const [bannerRes, productsRes] = await Promise.all([
+          fetch("/api/admin/hero-banner"),
+          supabase
+            .from("products")
+            .select("id, name, slug, is_active, product_images(url, position)")
+            .order("created_at", { ascending: false }),
+        ]);
+
+        if (bannerRes.ok) {
+          const data = await bannerRes.json();
           if (data.banner) {
             const b = data.banner as HeroBannerData;
             if (b.slides && b.slides.length > 0) {
@@ -59,23 +88,45 @@ export default function AdminHeroBannerPage() {
             }
           }
         }
+
+        if (!productsRes.error && Array.isArray(productsRes.data)) {
+          const mapped: CatalogProductOption[] = (productsRes.data as Array<{
+            id: string;
+            name: string;
+            slug: string;
+            is_active: boolean;
+            product_images?: Array<{ url: string; position: number }>;
+          }>).map((p) => {
+            const sorted = [...(p.product_images ?? [])].sort(
+              (a, b) => a.position - b.position
+            );
+            return {
+              id: p.id,
+              name: p.name,
+              slug: p.slug,
+              image_url: sorted[0]?.url || "",
+              is_active: p.is_active,
+            };
+          });
+          setCatalogProducts(mapped);
+        }
       } catch (err) {
-        console.error("Failed to load hero banner", err);
+        console.error("Failed to load hero banner data", err);
       } finally {
         setLoading(false);
       }
     }
-    loadBanner();
+    loadInitialData();
   }, []);
 
-  // Simulator auto-rotation
+  // Simulator auto-rotation (paused while tagging)
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || taggingTarget) return;
     const timer = setInterval(() => {
       setPreviewIdx((prev) => (prev + 1) % slides.length);
     }, 4000);
     return () => clearInterval(timer);
-  }, [slides.length]);
+  }, [slides.length, taggingTarget]);
 
   // Client-side image optimization (resizes large camera/RAW images to avoid Vercel 4.5MB payload limit)
   const optimizeImageForUpload = async (file: File, maxDimension: number): Promise<File> => {
@@ -250,6 +301,99 @@ export default function AdminHeroBannerPage() {
     );
   };
 
+  // Tag CRUD helpers per slide & viewport (desktop_tags | mobile_tags)
+  const getTagsForView = (slide: HeroBannerSlide, view: "desktop" | "mobile"): HeroBannerTag[] =>
+    (view === "desktop" ? slide.desktop_tags : slide.mobile_tags) ?? [];
+
+  const updateSlideTags = (
+    slideId: string,
+    view: "desktop" | "mobile",
+    updater: (prev: HeroBannerTag[]) => HeroBannerTag[]
+  ) => {
+    const key = view === "desktop" ? "desktop_tags" : "mobile_tags";
+    setSlides((prev) =>
+      prev.map((s) => {
+        if (s.id !== slideId) return s;
+        return { ...s, [key]: updater(s[key] ?? []) };
+      })
+    );
+  };
+
+  const handleImageTagClick = (
+    e: React.MouseEvent<HTMLDivElement>,
+    slideId: string,
+    view: "desktop" | "mobile"
+  ) => {
+    if (taggingTarget?.slideId !== slideId || taggingTarget?.view !== view) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const rawX = ((e.clientX - rect.left) / rect.width) * 100;
+    const rawY = ((e.clientY - rect.top) / rect.height) * 100;
+    const x = Math.round(Math.min(95, Math.max(5, rawX)) * 10) / 10;
+    const y = Math.round(Math.min(95, Math.max(5, rawY)) * 10) / 10;
+
+    const newTagId = `tag-${Date.now()}`;
+    const newTag: HeroBannerTag = {
+      id: newTagId,
+      x,
+      y,
+      product_id: "",
+      product_slug: "",
+      product_name: "",
+      product_image: "",
+    };
+
+    updateSlideTags(slideId, view, (prev) => [...prev, newTag]);
+    setSelectedTag({ slideId, view, tagId: newTagId });
+  };
+
+  const assignProductToTag = (
+    slideId: string,
+    view: "desktop" | "mobile",
+    tagId: string,
+    productId: string
+  ) => {
+    const prod = catalogProducts.find((p) => p.id === productId);
+    updateSlideTags(slideId, view, (prev) =>
+      prev.map((t) =>
+        t.id === tagId
+          ? {
+              ...t,
+              product_id: prod?.id || "",
+              product_slug: prod?.slug || "",
+              product_name: prod?.name || "",
+              product_image: prod?.image_url || "",
+            }
+          : t
+      )
+    );
+  };
+
+  const removeTag = (slideId: string, view: "desktop" | "mobile", tagId: string) => {
+    updateSlideTags(slideId, view, (prev) => prev.filter((t) => t.id !== tagId));
+    if (selectedTag?.slideId === slideId && selectedTag?.view === view && selectedTag?.tagId === tagId) {
+      setSelectedTag(null);
+    }
+  };
+
+  const clearSlideImage = (slideId: string, view: "desktop" | "mobile") => {
+    setSlides((prev) =>
+      prev.map((s) => {
+        if (s.id !== slideId) return s;
+        return view === "desktop"
+          ? { ...s, desktop_url: "", desktop_tags: [] }
+          : { ...s, mobile_url: "", mobile_tags: [] };
+      })
+    );
+    if (taggingTarget?.slideId === slideId && taggingTarget?.view === view) {
+      setTaggingTarget(null);
+    }
+    if (selectedTag?.slideId === slideId && selectedTag?.view === view) {
+      setSelectedTag(null);
+    }
+  };
+
   // Save changes to database and cache
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,12 +413,22 @@ export default function AdminHeroBannerPage() {
 
     try {
       const payload = {
-        slides: slides.map((s, idx) => ({
-          id: s.id || String(idx + 1),
-          desktop_url: s.desktop_url || s.mobile_url,
-          mobile_url: s.mobile_url || s.desktop_url,
-          alt_text: s.alt_text || `6XTN Hero ${idx + 1}`,
-        })),
+        slides: slides.map((s, idx) => {
+          const validDesktopTags = (s.desktop_tags ?? []).filter(
+            (t) => t.product_id && t.product_slug
+          );
+          const validMobileTags = (s.mobile_tags ?? []).filter(
+            (t) => t.product_id && t.product_slug
+          );
+          return {
+            id: s.id || String(idx + 1),
+            desktop_url: s.desktop_url || s.mobile_url,
+            mobile_url: s.mobile_url || s.desktop_url,
+            alt_text: s.alt_text || `6XTN Hero ${idx + 1}`,
+            ...(validDesktopTags.length > 0 ? { desktop_tags: validDesktopTags } : {}),
+            ...(validMobileTags.length > 0 ? { mobile_tags: validMobileTags } : {}),
+          };
+        }),
         desktop_url: slides[0]?.desktop_url || slides[0]?.mobile_url,
         mobile_url: slides[0]?.mobile_url || slides[0]?.desktop_url,
         alt_text: slides[0]?.alt_text || "6XTN Hero",
@@ -596,6 +750,41 @@ export default function AdminHeroBannerPage() {
             }}
           />
 
+          {/* Placed '+' tag preview pins in Simulator */}
+          {currentPreviewSlide &&
+            (previewMode === "desktop"
+              ? currentPreviewSlide.desktop_tags
+              : currentPreviewSlide.mobile_tags
+            )
+              ?.filter((t) => t.product_id && t.product_slug)
+              .map((tag) => (
+                <div
+                  key={tag.id}
+                  title={tag.product_name}
+                  style={{
+                    position: "absolute",
+                    left: `${tag.x}%`,
+                    top: `${tag.y}%`,
+                    transform: "translate(-50%, -50%)",
+                    width: "22px",
+                    height: "22px",
+                    borderRadius: "999px",
+                    background: "#fff",
+                    color: "#000",
+                    fontSize: "14px",
+                    fontWeight: 900,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: "0 0 0 4px rgba(255,255,255,0.28)",
+                    zIndex: 8,
+                    pointerEvents: "none",
+                  }}
+                >
+                  +
+                </div>
+              ))}
+
           {/* Slide dots in simulator */}
           {slides.length > 1 && (
             <div
@@ -750,7 +939,7 @@ export default function AdminHeroBannerPage() {
                   </div>
                 </div>
 
-                {/* Two Column Desktop + Mobile Uploads */}
+                {/* Two Column Desktop + Mobile Uploads & Optional '+' Tagging */}
                 <div
                   style={{
                     display: "grid",
@@ -758,204 +947,338 @@ export default function AdminHeroBannerPage() {
                     gap: "2rem",
                   }}
                 >
-                  {/* Desktop Banner Column */}
-                  <div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                      <span style={{ fontSize: "0.85rem", fontWeight: 800, textTransform: "uppercase" }}>
-                        🖥️ Desktop Photo (16:9)
-                      </span>
-                      <span style={{ fontSize: "0.68rem", color: "#666" }}>1920 × 1080 px</span>
-                    </div>
+                  {(["desktop", "mobile"] as const).map((view) => {
+                    const isDesktop = view === "desktop";
+                    const imageUrl = isDesktop ? slide.desktop_url : slide.mobile_url;
+                    const isUploading = isDesktop ? isUploadingDesktop : isUploadingMobile;
+                    const isTagging =
+                      taggingTarget?.slideId === slide.id && taggingTarget?.view === view;
+                    const tags = getTagsForView(slide, view);
+                    const activeTagForView =
+                      selectedTag?.slideId === slide.id && selectedTag?.view === view
+                        ? tags.find((t) => t.id === selectedTag.tagId) || null
+                        : null;
 
-                    <div
-                      style={{
-                        position: "relative",
-                        width: "100%",
-                        aspectRatio: "16/9",
-                        background: "#18181b",
-                        border: "1px solid #e5e5e5",
-                        overflow: "hidden",
-                        marginBottom: "10px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      {slide.desktop_url ? (
-                        <Image
-                          src={slide.desktop_url}
-                          alt="Desktop"
-                          fill
-                          style={{ objectFit: "cover" }}
-                          sizes="400px"
-                        />
-                      ) : (
-                        <span style={{ color: "#71717a", fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase" }}>
-                          No Desktop Image
-                        </span>
-                      )}
-                    </div>
+                    return (
+                      <div key={view}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                          <span style={{ fontSize: "0.85rem", fontWeight: 800, textTransform: "uppercase" }}>
+                            {isDesktop ? "🖥️ Desktop Photo (16:9)" : "📱 Mobile Photo (9:16)"}
+                          </span>
+                          <span style={{ fontSize: "0.68rem", color: "#666" }}>
+                            {isDesktop ? "1920 × 1080 px" : "1080 × 1920 px"}
+                          </span>
+                        </div>
 
-                    <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
-                      <label
-                        style={{
-                          flex: 1,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          padding: "9px 12px",
-                          background: "#000",
-                          color: "#fff",
-                          fontSize: "0.75rem",
-                          fontWeight: 800,
-                          textTransform: "uppercase",
-                          cursor: isUploadingDesktop ? "not-allowed" : "pointer",
-                          textAlign: "center",
-                        }}
-                      >
-                        {isUploadingDesktop ? "Uploading…" : "Upload Desktop Photo"}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/avif"
-                          disabled={isUploadingDesktop}
-                          onChange={(e) => handleFileUpload(e, slide.id, "desktop")}
-                          style={{ display: "none" }}
-                        />
-                      </label>
-
-                      {slide.desktop_url && (
-                        <button
-                          type="button"
-                          onClick={() => updateSlideField(slide.id, "desktop_url", "")}
+                        {/* Interactive Image Preview + Tag Pin Canvas */}
+                        <div
+                          onClick={(e) => handleImageTagClick(e, slide.id, view)}
                           style={{
-                            padding: "9px 12px",
-                            border: "1px solid #dc2626",
-                            background: "transparent",
-                            color: "#dc2626",
-                            fontSize: "0.75rem",
-                            fontWeight: 800,
-                            cursor: "pointer",
+                            position: "relative",
+                            width: isDesktop ? "100%" : "200px",
+                            height: isDesktop ? undefined : "355px",
+                            aspectRatio: isDesktop ? "16/9" : undefined,
+                            margin: isDesktop ? "0 0 10px 0" : "0 auto 10px auto",
+                            background: "#18181b",
+                            border: isTagging
+                              ? "2px solid #2563eb"
+                              : isDesktop
+                              ? "1px solid #e5e5e5"
+                              : "2px solid #27272a",
+                            borderRadius: isDesktop ? 0 : "12px",
+                            overflow: "hidden",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: isTagging && imageUrl ? "crosshair" : "default",
                           }}
                         >
-                          Clear
-                        </button>
-                      )}
-                    </div>
+                          {imageUrl ? (
+                            <>
+                              <Image
+                                src={imageUrl}
+                                alt={isDesktop ? "Desktop" : "Mobile"}
+                                fill
+                                style={{ objectFit: "cover", pointerEvents: "none" }}
+                                sizes={isDesktop ? "400px" : "220px"}
+                              />
 
-                    <input
-                      type="url"
-                      value={slide.desktop_url}
-                      onChange={(e) => updateSlideField(slide.id, "desktop_url", e.target.value)}
-                      placeholder="Or paste direct image URL (https://...)"
-                      style={{
-                        width: "100%",
-                        border: "1px solid #ccc",
-                        padding: "7px 10px",
-                        fontSize: "0.8rem",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                  </div>
+                              {isTagging && (
+                                <div
+                                  style={{
+                                    position: "absolute",
+                                    top: "8px",
+                                    left: "8px",
+                                    zIndex: 20,
+                                    background: "rgba(37,99,235,0.92)",
+                                    color: "#fff",
+                                    padding: "3px 8px",
+                                    fontSize: "0.65rem",
+                                    fontWeight: 800,
+                                    letterSpacing: "0.06em",
+                                    textTransform: "uppercase",
+                                    pointerEvents: "none",
+                                  }}
+                                >
+                                  Click anywhere on image to drop + tag
+                                </div>
+                              )}
 
-                  {/* Mobile Banner Column */}
-                  <div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                      <span style={{ fontSize: "0.85rem", fontWeight: 800, textTransform: "uppercase" }}>
-                        📱 Mobile Photo (9:16)
-                      </span>
-                      <span style={{ fontSize: "0.68rem", color: "#666" }}>1080 × 1920 px</span>
-                    </div>
+                              {tags.map((tag) => {
+                                const isSel = activeTagForView?.id === tag.id;
+                                const isLinked = Boolean(tag.product_id && tag.product_slug);
+                                return (
+                                  <button
+                                    key={tag.id}
+                                    type="button"
+                                    title={tag.product_name || "Unlinked tag — select a cloth"}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedTag({ slideId: slide.id, view, tagId: tag.id });
+                                    }}
+                                    style={{
+                                      position: "absolute",
+                                      left: `${tag.x}%`,
+                                      top: `${tag.y}%`,
+                                      transform: "translate(-50%, -50%)",
+                                      zIndex: 25,
+                                      width: "26px",
+                                      height: "26px",
+                                      borderRadius: "999px",
+                                      background: isLinked ? "#fff" : "#facc15",
+                                      color: "#000",
+                                      border: isSel ? "2px solid #2563eb" : "2px solid #000",
+                                      boxShadow: isSel
+                                        ? "0 0 0 4px rgba(37,99,235,0.35)"
+                                        : "0 2px 8px rgba(0,0,0,0.45)",
+                                      fontSize: "15px",
+                                      fontWeight: 900,
+                                      lineHeight: 1,
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    {isSel ? "−" : "+"}
+                                  </button>
+                                );
+                              })}
+                            </>
+                          ) : (
+                            <span style={{ color: "#71717a", fontSize: isDesktop ? "0.78rem" : "0.72rem", fontWeight: 700, textTransform: "uppercase", textAlign: "center", padding: "6px" }}>
+                              {isDesktop ? "No Desktop Image" : "No Mobile Image"}
+                            </span>
+                          )}
+                        </div>
 
-                    <div
-                      style={{
-                        position: "relative",
-                        width: "140px",
-                        height: "248px",
-                        margin: "0 auto 10px auto",
-                        background: "#18181b",
-                        border: "2px solid #27272a",
-                        borderRadius: "12px",
-                        overflow: "hidden",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      {slide.mobile_url ? (
-                        <Image
-                          src={slide.mobile_url}
-                          alt="Mobile"
-                          fill
-                          style={{ objectFit: "cover" }}
-                          sizes="150px"
-                        />
-                      ) : (
-                        <span style={{ color: "#71717a", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", textAlign: "center", padding: "6px" }}>
-                          No Mobile Image
-                        </span>
-                      )}
-                    </div>
+                        {/* Upload / Clear Actions */}
+                        <div style={{ display: "flex", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
+                          <label
+                            style={{
+                              flex: 1,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              padding: "9px 12px",
+                              background: "#000",
+                              color: "#fff",
+                              fontSize: "0.75rem",
+                              fontWeight: 800,
+                              textTransform: "uppercase",
+                              cursor: isUploading ? "not-allowed" : "pointer",
+                              textAlign: "center",
+                            }}
+                          >
+                            {isUploading
+                              ? "Uploading…"
+                              : isDesktop
+                              ? "Upload Desktop Photo"
+                              : "Upload Mobile Photo"}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              disabled={isUploading}
+                              onChange={(e) => handleFileUpload(e, slide.id, view)}
+                              style={{ display: "none" }}
+                            />
+                          </label>
 
-                    <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
-                      <label
-                        style={{
-                          flex: 1,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          padding: "9px 12px",
-                          background: "#000",
-                          color: "#fff",
-                          fontSize: "0.75rem",
-                          fontWeight: 800,
-                          textTransform: "uppercase",
-                          cursor: isUploadingMobile ? "not-allowed" : "pointer",
-                          textAlign: "center",
-                        }}
-                      >
-                        {isUploadingMobile ? "Uploading…" : "Upload Mobile Photo"}
+                          {imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isTagging) {
+                                  setTaggingTarget(null);
+                                } else {
+                                  setTaggingTarget({ slideId: slide.id, view });
+                                }
+                              }}
+                              style={{
+                                padding: "9px 12px",
+                                border: isTagging ? "2px solid #2563eb" : "1px solid #000",
+                                background: isTagging ? "#2563eb" : "#fff",
+                                color: isTagging ? "#fff" : "#000",
+                                fontSize: "0.75rem",
+                                fontWeight: 800,
+                                textTransform: "uppercase",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {isTagging
+                                ? `✓ Done Tagging (${tags.length})`
+                                : `+ Tag Clothes${tags.length > 0 ? ` (${tags.length})` : ""}`}
+                            </button>
+                          )}
+
+                          {imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => clearSlideImage(slide.id, view)}
+                              style={{
+                                padding: "9px 12px",
+                                border: "1px solid #dc2626",
+                                background: "transparent",
+                                color: "#dc2626",
+                                fontSize: "0.75rem",
+                                fontWeight: 800,
+                                cursor: "pointer",
+                              }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Optional Product Tagging Drawer when tagging or tags exist */}
+                        {imageUrl && (isTagging || activeTagForView || tags.length > 0) && (
+                          <div
+                            style={{
+                              marginBottom: "10px",
+                              padding: "10px 12px",
+                              background: "#f8fafc",
+                              border: "1px solid #cbd5e1",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                            }}
+                          >
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <span style={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "uppercase", color: "#0f172a" }}>
+                                {isTagging
+                                  ? `Click on the ${view} photo to add a '+' point, then link a product:`
+                                  : `Tagged Products (${tags.length})`}
+                              </span>
+                            </div>
+
+                            {/* Quick pills for existing tags on this view */}
+                            {tags.length > 0 && (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                {tags.map((t, tIdx) => {
+                                  const isSel = activeTagForView?.id === t.id;
+                                  return (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedTag({ slideId: slide.id, view, tagId: t.id })
+                                      }
+                                      style={{
+                                        padding: "4px 8px",
+                                        fontSize: "0.72rem",
+                                        fontWeight: 700,
+                                        border: isSel ? "2px solid #2563eb" : "1px solid #94a3b8",
+                                        background: t.product_id ? "#fff" : "#fef9c3",
+                                        color: "#000",
+                                        cursor: "pointer",
+                                      }}
+                                    >
+                                      + #{tIdx + 1}: {t.product_name || "Select Cloth"}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Active Tag Product Selector */}
+                            {activeTagForView && (
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", paddingTop: "4px", borderTop: "1px dashed #cbd5e1" }}>
+                                {activeTagForView.product_image && (
+                                  <div style={{ position: "relative", width: "34px", height: "42px", background: "#e2e8f0", flexShrink: 0, border: "1px solid #cbd5e1" }}>
+                                    <Image
+                                      src={activeTagForView.product_image}
+                                      alt={activeTagForView.product_name}
+                                      fill
+                                      style={{ objectFit: "cover" }}
+                                      sizes="40px"
+                                    />
+                                  </div>
+                                )}
+                                <select
+                                  value={activeTagForView.product_id}
+                                  onChange={(e) =>
+                                    assignProductToTag(slide.id, view, activeTagForView.id, e.target.value)
+                                  }
+                                  style={{
+                                    flex: 1,
+                                    minWidth: "160px",
+                                    padding: "7px 8px",
+                                    border: "1px solid #000",
+                                    background: "#fff",
+                                    fontSize: "0.78rem",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  <option value="">-- Link a catalog cloth --</option>
+                                  {catalogProducts.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name} {!p.is_active ? "(Draft)" : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => removeTag(slide.id, view, activeTagForView.id)}
+                                  style={{
+                                    padding: "7px 10px",
+                                    border: "1px solid #dc2626",
+                                    background: "#fff",
+                                    color: "#dc2626",
+                                    fontSize: "0.72rem",
+                                    fontWeight: 800,
+                                    textTransform: "uppercase",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  Remove Tag
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/avif"
-                          disabled={isUploadingMobile}
-                          onChange={(e) => handleFileUpload(e, slide.id, "mobile")}
-                          style={{ display: "none" }}
-                        />
-                      </label>
-
-                      {slide.mobile_url && (
-                        <button
-                          type="button"
-                          onClick={() => updateSlideField(slide.id, "mobile_url", "")}
+                          type="url"
+                          value={imageUrl}
+                          onChange={(e) =>
+                            updateSlideField(
+                              slide.id,
+                              isDesktop ? "desktop_url" : "mobile_url",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Or paste direct image URL (https://...)"
                           style={{
-                            padding: "9px 12px",
-                            border: "1px solid #dc2626",
-                            background: "transparent",
-                            color: "#dc2626",
-                            fontSize: "0.75rem",
-                            fontWeight: 800,
-                            cursor: "pointer",
+                            width: "100%",
+                            border: "1px solid #ccc",
+                            padding: "7px 10px",
+                            fontSize: "0.8rem",
+                            boxSizing: "border-box",
                           }}
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-
-                    <input
-                      type="url"
-                      value={slide.mobile_url}
-                      onChange={(e) => updateSlideField(slide.id, "mobile_url", e.target.value)}
-                      placeholder="Or paste direct image URL (https://...)"
-                      style={{
-                        width: "100%",
-                        border: "1px solid #ccc",
-                        padding: "7px 10px",
-                        fontSize: "0.8rem",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                  </div>
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );

@@ -131,23 +131,23 @@ export default function WishlistPage() {
                   </button>
                 </Link>
                 {/* Info */}
-                <div className="mt-2.5 space-y-1 px-2 pb-1">
+                <div className="mt-2 space-y-0.5 px-2.5 sm:px-3 pb-1">
                   <Link href={`/products/${products.slug}`} prefetch={true} className="block">
-                    <p className="font-display font-bold uppercase tracking-tight text-base sm:text-lg text-white truncate group-hover:underline underline-offset-2">
+                    <p className="font-sans text-[13px] sm:text-sm font-medium tracking-[-0.01em] text-white leading-snug truncate group-hover:underline underline-offset-2">
                       {products.name}
                     </p>
                   </Link>
                   {isUpcomingProduct(products) ? (
-                    <span className="font-display text-sm font-bold uppercase tracking-widest text-amber-400 block">
+                    <span className="font-sans text-xs sm:text-[13px] font-medium uppercase tracking-wider text-amber-400 block">
                       Upcoming
                     </span>
                   ) : (
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-display font-bold text-base sm:text-lg text-white">
+                    <div className="flex items-center gap-2">
+                      <span className="font-sans text-xs sm:text-[13px] font-normal text-white/60 tracking-normal">
                         INR {products.price.toLocaleString("en-IN")}
                       </span>
                       {products.compare_at_price && (
-                        <span className="text-xs sm:text-sm text-white/40 line-through">
+                        <span className="font-sans text-[11px] sm:text-xs font-normal text-white/35 line-through">
                           INR {products.compare_at_price.toLocaleString("en-IN")}
                         </span>
                       )}

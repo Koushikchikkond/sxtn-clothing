@@ -9,11 +9,25 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Redis } from "@upstash/redis";
 
 // ── Types ─────────────────────────────────────────────────────────
+export interface HeroBannerTag {
+  id: string;
+  /** Horizontal coordinate percentage (0..100) relative to banner image */
+  x: number;
+  /** Vertical coordinate percentage (0..100) relative to banner image */
+  y: number;
+  product_id: string;
+  product_slug: string;
+  product_name: string;
+  product_image: string;
+}
+
 export interface HeroBannerSlide {
   id: string;
   desktop_url: string;
   mobile_url: string;
   alt_text?: string;
+  desktop_tags?: HeroBannerTag[];
+  mobile_tags?: HeroBannerTag[];
 }
 
 export interface HeroBannerConfig {
@@ -42,6 +56,35 @@ export const DEFAULT_HERO_BANNER: HeroBannerConfig = {
   ],
 };
 
+export function parseHeroBannerTags(raw: unknown): HeroBannerTag[] {
+  if (!Array.isArray(raw)) return [];
+  const clampCoord = (val: unknown): number | null => {
+    const num = typeof val === "number" ? val : Number(val);
+    if (!Number.isFinite(num)) return null;
+    return Math.round(Math.min(98, Math.max(2, num)) * 10) / 10;
+  };
+
+  return raw
+    .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object")
+    .map((t, idx): HeroBannerTag | null => {
+      const x = clampCoord(t.x);
+      const y = clampCoord(t.y);
+      const product_id = typeof t.product_id === "string" ? t.product_id.trim() : "";
+      const product_slug = typeof t.product_slug === "string" ? t.product_slug.trim() : "";
+      if (x === null || y === null || !product_id || !product_slug) return null;
+      return {
+        id: typeof t.id === "string" && t.id ? t.id : `tag-${idx + 1}`,
+        x,
+        y,
+        product_id,
+        product_slug,
+        product_name: typeof t.product_name === "string" ? t.product_name.trim() : "",
+        product_image: typeof t.product_image === "string" ? t.product_image.trim() : "",
+      };
+    })
+    .filter((t): t is HeroBannerTag => t !== null);
+}
+
 // ── Safe JSON parser ───────────────────────────────────────────────
 function parseConfig(raw: unknown): HeroBannerConfig | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -55,11 +98,15 @@ function parseConfig(raw: unknown): HeroBannerConfig | null {
         const item = s as Record<string, unknown>;
         const dUrl = typeof item.desktop_url === "string" ? item.desktop_url : "";
         const mUrl = typeof item.mobile_url === "string" ? item.mobile_url : "";
+        const dTags = parseHeroBannerTags(item.desktop_tags);
+        const mTags = parseHeroBannerTags(item.mobile_tags);
         return {
           id: typeof item.id === "string" && item.id ? item.id : String(idx + 1),
           desktop_url: dUrl || mUrl,
           mobile_url: mUrl || dUrl,
           alt_text: typeof item.alt_text === "string" ? item.alt_text : undefined,
+          ...(dTags.length > 0 ? { desktop_tags: dTags } : {}),
+          ...(mTags.length > 0 ? { mobile_tags: mTags } : {}),
         };
       })
       .filter((s) => s.desktop_url || s.mobile_url);

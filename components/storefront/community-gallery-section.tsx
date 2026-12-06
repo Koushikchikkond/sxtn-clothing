@@ -91,7 +91,7 @@ export function CommunityGallerySection({ config }: CommunityGallerySectionProps
           perspective={3}
           falloff={0.55}
           fade={0.12}
-          cardWidth="clamp(190px, 46vw, 300px)"
+          cardWidth="clamp(250px, 60vw, 420px)"
           gap={0.06}
           loop={true}
           showCaption={true}

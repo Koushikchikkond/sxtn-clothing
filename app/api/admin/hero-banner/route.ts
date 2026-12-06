@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getHeroBanner, saveHeroBanner } from "@/lib/hero-banner";
+import { getHeroBanner, parseHeroBannerTags, saveHeroBanner, type HeroBannerSlide } from "@/lib/hero-banner";
 import { requireAdmin } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +28,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { desktop_url, mobile_url, alt_text, slides: rawSlides } = body;
 
-    let slides: Array<{
-      id: string;
-      desktop_url: string;
-      mobile_url: string;
-      alt_text?: string;
-    }> = [];
+    let slides: HeroBannerSlide[] = [];
 
     if (Array.isArray(rawSlides)) {
       slides = rawSlides
@@ -42,11 +37,15 @@ export async function POST(req: NextRequest) {
           const item = s as Record<string, unknown>;
           const d = typeof item.desktop_url === "string" ? item.desktop_url.trim() : "";
           const m = typeof item.mobile_url === "string" ? item.mobile_url.trim() : "";
+          const dTags = parseHeroBannerTags(item.desktop_tags);
+          const mTags = parseHeroBannerTags(item.mobile_tags);
           return {
             id: typeof item.id === "string" && item.id ? item.id : String(idx + 1),
             desktop_url: d || m,
             mobile_url: m || d,
             alt_text: typeof item.alt_text === "string" ? item.alt_text : undefined,
+            ...(dTags.length > 0 ? { desktop_tags: dTags } : {}),
+            ...(mTags.length > 0 ? { mobile_tags: mTags } : {}),
           };
         })
         .filter((s) => s.desktop_url || s.mobile_url);
