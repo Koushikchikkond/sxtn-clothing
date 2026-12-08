@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-08-side-cart-notice-and-sidebar-collections|2026-12-08 Side Cart Courier/Packaging Notice & Sidebar Duplicate Tees Fix]]
 - [[2026-12-06-hero-banner-shoppable-tags|2026-12-06 Optional Shoppable '+' Product Tags on Hero Banner (Desktop & Mobile)]]
 - [[2026-12-06-gallery-slide-size-and-card-typography|2026-12-06 Customer Gallery Larger Slides & Clean Product Card Typography]]
 - [[2026-12-05-flexible-size-chart-and-uppercase-copy|2026-12-05 Flexible 6-Measure Size Chart (Removable Columns) & Auto-Uppercase Copy]]

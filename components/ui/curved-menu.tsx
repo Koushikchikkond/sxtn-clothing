@@ -408,38 +408,16 @@ export const CurvedNavbar: React.FC<iCurvedNavbarProps> = ({
 														transition={{ duration: 0.25, ease: "easeInOut" }}
 														className="overflow-hidden pl-11 pt-3 pb-1 space-y-2.5 border-l border-white/20 ml-3.5 mt-2"
 													>
-														<Link
-															href="/collections/tees"
-															onClick={() => setIsActive(false)}
-															className="block text-base md:text-lg font-light text-white/75 hover:text-white hover:translate-x-1 uppercase tracking-widest transition-all duration-150"
-														>
-															Tees
-														</Link>
-														<Link
-															href="/collections/hoodie"
-															onClick={() => setIsActive(false)}
-															className="block text-base md:text-lg font-light text-white/75 hover:text-white hover:translate-x-1 uppercase tracking-widest transition-all duration-150"
-														>
-															Hoodies
-														</Link>
-														{collections
-															.filter(
-																(c) =>
-																	c.slug !== "tees" &&
-																	c.slug !== "t-shirts" &&
-																	c.slug !== "hoodie" &&
-																	c.slug !== "hoodies"
-															)
-															.map((col) => (
-																<Link
-																	key={col.slug}
-																	href={`/collections/${col.slug}`}
-																	onClick={() => setIsActive(false)}
-																	className="block text-base md:text-lg font-light text-white/75 hover:text-white hover:translate-x-1 uppercase tracking-widest transition-all duration-150"
-																>
-																	{col.name}
-																</Link>
-															))}
+														{collections.map((col) => (
+															<Link
+																key={col.slug}
+																href={`/collections/${col.slug}`}
+																onClick={() => setIsActive(false)}
+																className="block text-base md:text-lg font-light text-white/75 hover:text-white hover:translate-x-1 uppercase tracking-widest transition-all duration-150"
+															>
+																{col.name}
+															</Link>
+														))}
 														<Link
 															href="/collections/all"
 															onClick={() => setIsActive(false)}

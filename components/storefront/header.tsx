@@ -13,6 +13,44 @@ import { CurvedNavbar, CurvedMenuTrigger, iCategoryItem } from "@/components/ui/
 
 
 
+const TEE_SLUGS = new Set(["tees", "t-shirts", "tshirts", "t-shirt", "tee"]);
+const HOODIE_SLUGS = new Set(["hoodie", "hoodies"]);
+
+export function buildSidebarCollections(
+  catList: Array<{ id?: string; name?: string | null; slug?: string | null }>
+): iCategoryItem[] {
+  const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+
+  const teesCat = catList.find(
+    (c) => TEE_SLUGS.has(norm(c.slug)) || TEE_SLUGS.has(norm(c.name))
+  );
+  const hoodieCat = catList.find(
+    (c) => HOODIE_SLUGS.has(norm(c.slug)) || HOODIE_SLUGS.has(norm(c.name))
+  );
+
+  const primaryTeesSlug = teesCat?.slug?.trim() || "tees";
+  const primaryHoodieSlug = hoodieCat?.slug?.trim() || "hoodie";
+
+  const list: iCategoryItem[] = [
+    { name: "Tees", slug: primaryTeesSlug },
+    { name: "Hoodies", slug: primaryHoodieSlug },
+  ];
+  const seenSlugs = new Set<string>([
+    primaryTeesSlug.toLowerCase(),
+    primaryHoodieSlug.toLowerCase(),
+  ]);
+
+  catList.forEach((c) => {
+    if (c === teesCat || c === hoodieCat) return;
+    const slug = (c.slug ?? "").trim();
+    if (!slug || seenSlugs.has(slug.toLowerCase())) return;
+    seenSlugs.add(slug.toLowerCase());
+    list.push({ name: (c.name || slug).trim(), slug });
+  });
+
+  return list;
+}
+
 // ── Desktop Profile Dropdown ───────────────────────────────────
 function ProfileDropdown() {
   const [open, setOpen] = useState(false);
@@ -147,47 +185,9 @@ export function Header() {
       .select("id, name, slug")
       .order("name")
       .then(({ data }) => {
-        const catList = (data as any[]) || [];
+        const catList = (data as Array<{ id?: string; name?: string; slug?: string }>) || [];
         if (catList.length > 0) {
-          const list: iCategoryItem[] = [];
-
-          const teesCat = catList.find(
-            (c: any) =>
-              c.slug === "tees" ||
-              c.slug === "t-shirts" ||
-              (c.name && String(c.name).toLowerCase().includes("tee"))
-          );
-          list.push({
-            name: "Tees",
-            slug: teesCat?.slug ? String(teesCat.slug) : "tees",
-          });
-
-          const hoodieCat = catList.find(
-            (c: any) =>
-              c.slug === "hoodie" ||
-              c.slug === "hoodies" ||
-              (c.name && String(c.name).toLowerCase().includes("hoodie"))
-          );
-          list.push({
-            name: "Hoodies",
-            slug: hoodieCat?.slug ? String(hoodieCat.slug) : "hoodie",
-          });
-
-          catList.forEach((c: any) => {
-            const isTee =
-              c.slug === "tees" ||
-              c.slug === "t-shirts" ||
-              (c.name && String(c.name).toLowerCase().includes("tee"));
-            const isHoodie =
-              c.slug === "hoodie" ||
-              c.slug === "hoodies" ||
-              (c.name && String(c.name).toLowerCase().includes("hoodie"));
-            if (!isTee && !isHoodie && c.slug) {
-              list.push({ name: String(c.name || c.slug), slug: String(c.slug) });
-            }
-          });
-
-          setCollections(list);
+          setCollections(buildSidebarCollections(catList));
         }
       });
   }, [supabase]);

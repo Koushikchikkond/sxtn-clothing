@@ -144,6 +144,20 @@ export function CartDrawer() {
               </button>
             </div>
 
+            {/* Continuous highlighted courier & packaging notice */}
+            <div
+              role="status"
+              className="mx-6 mt-4 mb-1 flex items-start gap-2.5 rounded-sm border border-amber-400/50 bg-amber-400/15 px-3.5 py-2.5 text-xs leading-relaxed text-amber-100 shadow-[0_0_20px_rgba(251,191,36,0.12)]"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+              <p>
+                <strong className="font-bold uppercase tracking-wider text-amber-300">
+                  Notice:{" "}
+                </strong>
+                Due to a temporary courier issue, deliveries may take a little longer than usual. Our branded cover is currently out of stock, so we are providing a normal protective cover. Hope you understand.
+              </p>
+            </div>
+
             {/* Cart Items */}
             <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
               {items.length === 0 ? (
