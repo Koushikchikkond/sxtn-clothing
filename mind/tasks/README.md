@@ -14,6 +14,8 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-09-fix-variant-sku-collision-and-restore-sizes|2026-12-09 Fix Missing Sizes on Black Boxy Dual Zipup Hoodie & Variant SKU Collision Bug]]
+- [[2026-12-08-new-collection-customer-email|2026-12-08 Customer Email Blast: New Collection Drop (Black Boxy Dual Zipup Hoodie & Maroon & Offwhite Raglan)]]
 - [[2026-12-08-remove-packaging-charge|2026-12-08 Permanently Remove Packaging Charge (₹9) Across Pricing, Checkout & UI]]
 - [[2026-12-08-product-fit-note-option|2026-12-08 Admin Product Fit Note Popup Selector (Normal Size Confirmation vs Boxy / Oversized Fit)]]
 - [[2026-12-08-side-cart-notice-and-sidebar-collections|2026-12-08 Side Cart Courier/Packaging Notice & Sidebar Duplicate Tees Fix]]

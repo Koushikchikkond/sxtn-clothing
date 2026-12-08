@@ -163,6 +163,31 @@ interface VariantItem {
   stock: number;
 }
 
+export function buildVariantSku(
+  slugOrName: string,
+  productId: string,
+  size: string
+): string {
+  const baseSlug =
+    (slugOrName || "ITEM")
+      .slice(0, 16)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || "ITEM";
+  const idTag = String(productId || "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 6)
+    .toUpperCase();
+  const cleanSize = size
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  return idTag
+    ? `6XTN-${baseSlug}-${idTag}-${cleanSize}`
+    : `6XTN-${baseSlug}-${cleanSize}`;
+}
+
 const DEFAULT_MEASURE_VALUES: Record<string, Partial<Record<SizeMeasureKey, string>>> = {
   XS:    { length: "23", chest: "44", shoulder: "20" },
   S:     { length: "24", chest: "46", shoulder: "21" },
@@ -445,24 +470,58 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         if (updateError) throw updateError;
 
         // Re-sync images: delete existing and re-insert
-        await db.from("product_images").delete().eq("product_id", productId);
+        const { error: imgDeleteError } = await db
+          .from("product_images")
+          .delete()
+          .eq("product_id", productId);
+        if (imgDeleteError) throw imgDeleteError;
+
         if (images.length > 0) {
-          await db.from("product_images").insert(
+          const { error: imgInsertError } = await db.from("product_images").insert(
             images.map((url, idx) => ({ product_id: productId, url, position: idx })) as any
           );
+          if (imgInsertError) throw imgInsertError;
         }
 
-        // Re-sync variants: delete existing and re-insert
-        await db.from("product_variants").delete().eq("product_id", productId);
-        if (variantsList.length > 0) {
-          await db.from("product_variants").insert(
-            variantsList.map((v) => ({
+        // Preserve existing variant IDs so cart items and historical order_items stay intact
+        const keepIds = variantsList
+          .map((v) => v.id)
+          .filter((id): id is string => Boolean(id));
+        const removedIds = (initialProduct?.product_variants || [])
+          .map((v: { id?: string }) => v.id)
+          .filter((id: unknown): id is string => typeof id === "string" && !keepIds.includes(id));
+
+        if (removedIds.length > 0) {
+          const { error: varDeleteError } = await db
+            .from("product_variants")
+            .delete()
+            .in("id", removedIds);
+          if (varDeleteError) throw varDeleteError;
+        }
+
+        const existingVariants = variantsList.filter((v) => Boolean(v.id));
+        for (const v of existingVariants) {
+          const { error: varUpdateError } = await db
+            .from("product_variants")
+            .update({
+              size: v.size.trim().toUpperCase(),
+              stock: Number(v.stock) || 0,
+            } as any)
+            .eq("id", v.id);
+          if (varUpdateError) throw varUpdateError;
+        }
+
+        const newVariants = variantsList.filter((v) => !v.id);
+        if (newVariants.length > 0) {
+          const { error: varInsertError } = await db.from("product_variants").insert(
+            newVariants.map((v) => ({
               product_id: productId,
               size: v.size.trim().toUpperCase(),
               stock: Number(v.stock) || 0,
-              sku: `6XTN-${(slug || name).slice(0, 10).toUpperCase().replace(/[^A-Z0-9]/g, "-")}-${v.size.trim().toUpperCase()}`,
+              sku: buildVariantSku(slug || name, productId, v.size),
             })) as any
           );
+          if (varInsertError) throw varInsertError;
         }
       } else {
         // ── CREATE MODE ──────────────────────────────────────
@@ -477,21 +536,23 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
 
         // Save images
         if (images.length > 0) {
-          await db.from("product_images").insert(
+          const { error: imgInsertError } = await db.from("product_images").insert(
             images.map((url, idx) => ({ product_id: productId, url, position: idx })) as any
           );
+          if (imgInsertError) throw imgInsertError;
         }
 
         // Save size variants
         if (variantsList.length > 0) {
-          await db.from("product_variants").insert(
+          const { error: varInsertError } = await db.from("product_variants").insert(
             variantsList.map((v) => ({
               product_id: productId,
               size: v.size.trim().toUpperCase(),
               stock: Number(v.stock) || 0,
-              sku: `6XTN-${(slug || name).slice(0, 10).toUpperCase().replace(/[^A-Z0-9]/g, "-")}-${v.size.trim().toUpperCase()}`,
+              sku: buildVariantSku(slug || name, productId, v.size),
             })) as any
           );
+          if (varInsertError) throw varInsertError;
         }
       }
 
