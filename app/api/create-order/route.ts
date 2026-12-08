@@ -67,7 +67,6 @@ export async function POST(req: NextRequest) {
         ? {
             ...address,
             email: address.email ? address.email.trim().toLowerCase() : undefined,
-            packaging_fee: verified.packagingFee,
           }
         : null;
 

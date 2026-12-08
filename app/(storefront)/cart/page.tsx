@@ -19,10 +19,9 @@ export default function CartPage() {
   const removeItem = useCartStore((s) => s.removeItem);
   const subtotal = useCartStore((s) => s.subtotal());
 
-  // Dynamic pricing: ₹9 packaging charge & free delivery above ₹2,000
+  // Dynamic pricing: free delivery above ₹2,000, ₹99 standard delivery
   const {
     shippingFee,
-    packagingFee,
     total,
     isFreeShipping,
     amountNeededForFreeShipping,
@@ -265,10 +264,6 @@ export default function CartPage() {
                 <span className={cn("font-display font-medium", isFreeShipping ? "text-green-400 font-bold" : "text-white")}>
                   {isFreeShipping ? "FREE" : `INR ${shippingFee}`}
                 </span>
-              </div>
-              <div className="flex justify-between text-white/60">
-                <span>Packaging Charge</span>
-                <span className="font-display font-medium text-white">INR {packagingFee}</span>
               </div>
               <div className="border-t border-white/10 pt-3 flex justify-between font-medium">
                 <span>Total</span>

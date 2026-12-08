@@ -157,7 +157,6 @@ export async function calculateVerifiedCartTotal(
 ): Promise<{
   subtotal: number;
   shippingFee: number;
-  packagingFee: number;
   total: number;
   items: Array<{
     variantId: string;
@@ -280,13 +279,12 @@ export async function calculateVerifiedCartTotal(
     }
   }
 
-  // Calculate authoritative shipping (free >= ₹2000), packaging (₹9), and total
+  // Calculate authoritative shipping (free >= ₹2000) and total
   const pricing = calculateOrderPricing(verifiedSubtotal);
 
   return {
     subtotal: pricing.subtotal,
     shippingFee: pricing.shippingFee,
-    packagingFee: pricing.packagingFee,
     total: pricing.total,
     items: verifiedItems,
   };

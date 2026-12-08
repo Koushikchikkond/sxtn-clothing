@@ -92,7 +92,6 @@ export async function POST(req: NextRequest) {
             ? {
                 ...address,
                 email: address.email ? address.email.trim().toLowerCase() : undefined,
-                packaging_fee: verified.packagingFee,
               }
             : undefined;
 
@@ -132,7 +131,6 @@ export async function POST(req: NextRequest) {
               total: verified.total,
               subtotal: verified.subtotal,
               shippingFee: verified.shippingFee,
-              packagingFee: verified.packagingFee,
               items: verified.items.map((it) => ({
                 name: it.name,
                 size: it.size,
@@ -196,7 +194,6 @@ export async function POST(req: NextRequest) {
           ? {
               ...address,
               email: address.email ? address.email.trim().toLowerCase() : undefined,
-              packaging_fee: verified.packagingFee,
             }
           : null;
 
@@ -278,7 +275,6 @@ export async function POST(req: NextRequest) {
             total: verified.total,
             subtotal: verified.subtotal,
             shippingFee: verified.shippingFee,
-            packagingFee: verified.packagingFee,
             items: verified.items.map((it) => ({
               name: it.name,
               size: it.size,

@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-08-remove-packaging-charge|2026-12-08 Permanently Remove Packaging Charge (₹9) Across Pricing, Checkout & UI]]
 - [[2026-12-08-product-fit-note-option|2026-12-08 Admin Product Fit Note Popup Selector (Normal Size Confirmation vs Boxy / Oversized Fit)]]
 - [[2026-12-08-side-cart-notice-and-sidebar-collections|2026-12-08 Side Cart Courier/Packaging Notice & Sidebar Duplicate Tees Fix]]
 - [[2026-12-06-hero-banner-shoppable-tags|2026-12-06 Optional Shoppable '+' Product Tags on Hero Banner (Desktop & Mobile)]]
