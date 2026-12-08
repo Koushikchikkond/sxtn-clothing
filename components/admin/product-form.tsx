@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { ImageUpload } from "./image-upload";
 import { createClient } from "@/lib/supabase/client";
 import {
+  applyFitNoteTag,
   applyUpcomingTag,
   getProductCatalogStatus,
+  getProductFitNote,
   type ProductCatalogStatus,
+  type ProductFitNoteType,
 } from "@/lib/product-status";
 import {
   ALL_MEASURE_KEYS,
@@ -201,6 +204,9 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   );
   const initialCatalogStatus = getProductCatalogStatus(initialProduct);
   const [catalogStatus, setCatalogStatus] = useState<ProductCatalogStatus>(initialCatalogStatus);
+  const [fitNoteType, setFitNoteType] = useState<ProductFitNoteType>(() =>
+    getProductFitNote(initialProduct)
+  );
   const existingTags: string[] = Array.isArray(initialProduct?.tags) ? initialProduct.tags : [];
 
   // Images
@@ -416,7 +422,10 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         compare_at_price: compareAtPrice ? parseFloat(compareAtPrice) : null,
         category_id: resolvedCategoryId,
         is_active: catalogStatus !== "draft",
-        tags: applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
+        tags: applyFitNoteTag(
+          applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
+          fitNoteType
+        ),
         features: uppercaseFeatures.length > 0 ? uppercaseFeatures : null,
         wash_care: uppercaseWashCare.length > 0 ? uppercaseWashCare : null,
         product_type: initialProduct?.product_type || "tshirt",
@@ -655,6 +664,49 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
               ✓ Saving as Live Product will automatically email waiting subscribers with this product&apos;s image and shop link.
             </p>
           )}
+        </div>
+
+        {/* Storefront Fit Note Popup Mode */}
+        <div style={{ background: "#f9f9f9", border: "2px solid #000", padding: "14px" }}>
+          <label style={labelStyle}>Fit Note Popup *</label>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+            {[
+              {
+                key: "boxy" as const,
+                title: "Boxy / Oversized Fit",
+                desc: "Shows current Boxy vs Regular guide image & oversized size-down tip",
+              },
+              {
+                key: "normal" as const,
+                title: "Normal Size Confirmation",
+                desc: "Shows a simple regular-fit size confirmation message before adding to bag",
+              },
+            ].map((opt) => {
+              const selected = fitNoteType === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setFitNoteType(opt.key)}
+                  style={{
+                    padding: "10px 12px",
+                    textAlign: "left",
+                    border: `2px solid ${selected ? "#000" : "#d4d4d4"}`,
+                    background: selected ? "#000" : "#fff",
+                    color: selected ? "#fff" : "#111",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ fontSize: "0.78rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    {selected ? `✓ ${opt.title}` : opt.title}
+                  </div>
+                  <div style={{ fontSize: "0.7rem", marginTop: "3px", opacity: selected ? 0.88 : 0.65 }}>
+                    {opt.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div

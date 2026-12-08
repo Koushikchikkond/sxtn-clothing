@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { X, Info, Check } from "lucide-react";
-import { cn } from "@/lib/utils";
+import type { ProductFitNoteType } from "@/lib/product-status";
 
 // Cloudflare R2 Public URL with local fallback
 const R2_IMAGE_URL = "https://pub-424a99ce2b4c4f80be87dfa7907a0911.r2.dev/site/fit-guide-boxy-vs-regular.webp";
@@ -14,6 +14,7 @@ interface FitGuideModalProps {
   onClose: () => void;
   onConfirm?: () => void;
   mode?: "confirm" | "view";
+  fitType?: ProductFitNoteType;
   selectedSize?: string | null;
 }
 
@@ -22,6 +23,7 @@ export function FitGuideModal({
   onClose,
   onConfirm,
   mode = "confirm",
+  fitType = "boxy",
   selectedSize,
 }: FitGuideModalProps) {
   const [imgSrc, setImgSrc] = useState(R2_IMAGE_URL);
@@ -51,6 +53,7 @@ export function FitGuideModal({
   if (!isOpen) return null;
 
   const isConfirmMode = mode === "confirm" && typeof onConfirm === "function";
+  const isNormalFit = fitType === "normal";
 
   return (
     <div
@@ -72,7 +75,7 @@ export function FitGuideModal({
               id="fit-guide-title"
               className="font-display text-sm sm:text-base font-bold uppercase tracking-wider text-white"
             >
-              Fit Note: Boxy vs Regular
+              {isNormalFit ? "Fit Note: Size Confirmation" : "Fit Note: Boxy vs Regular"}
             </h3>
           </div>
 
@@ -86,39 +89,57 @@ export function FitGuideModal({
           </button>
         </div>
 
-        {/* Reference Image from Cloudflare R2 */}
-        <div className="relative w-full aspect-[2/1] bg-white rounded-sm overflow-hidden mb-4 border border-white/10">
-          <Image
-            src={imgSrc}
-            alt="Regular Fit vs Boxy Fit Silhouette Guide"
-            fill
-            sizes="(max-width: 640px) 90vw, 420px"
-            className="object-contain"
-            priority
-            onError={() => {
-              if (imgSrc !== LOCAL_FALLBACK_URL) {
-                setImgSrc(LOCAL_FALLBACK_URL);
-              }
-            }}
-          />
-        </div>
+        {isNormalFit ? (
+          <div className="space-y-2.5 mb-5 text-xs sm:text-sm text-sxtn-gray-200 leading-relaxed font-normal">
+            <p>
+              This piece has a <strong className="text-white font-semibold">Standard Regular Fit</strong> — designed to match your normal size.
+            </p>
+            <p className="text-white/60 text-[11px] sm:text-xs">
+              Please confirm your selected size before adding to your bag. Refer to the Size Guide table if you are between sizes.
+              {selectedSize && (
+                <span className="block mt-2 text-white font-mono text-xs">
+                  Selected size: <span className="underline font-bold text-white">{selectedSize}</span>
+                </span>
+              )}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Reference Image from Cloudflare R2 */}
+            <div className="relative w-full aspect-[2/1] bg-white rounded-sm overflow-hidden mb-4 border border-white/10">
+              <Image
+                src={imgSrc}
+                alt="Regular Fit vs Boxy Fit Silhouette Guide"
+                fill
+                sizes="(max-width: 640px) 90vw, 420px"
+                className="object-contain"
+                priority
+                onError={() => {
+                  if (imgSrc !== LOCAL_FALLBACK_URL) {
+                    setImgSrc(LOCAL_FALLBACK_URL);
+                  }
+                }}
+              />
+            </div>
 
-        {/* Fit Explanation Notice */}
-        <div className="space-y-2 mb-5 text-xs sm:text-sm text-sxtn-gray-200 leading-relaxed font-normal">
-          <p>
-            Our t-shirts are designed with a signature{" "}
-            <strong className="text-white font-semibold">Boxy Fit</strong> — cut with
-            dropped shoulders, a wider chest, and a relaxed streetwear drape.
-          </p>
-          <p className="text-white/60 text-[11px] sm:text-xs">
-            💡 <strong className="text-white/90">Sizing tip:</strong> If you prefer a traditional fitted/standard silhouette, we recommend choosing one size smaller.
-            {selectedSize && (
-              <span className="block mt-1 text-white font-mono text-xs">
-                Selected size: <span className="underline font-bold text-white">{selectedSize}</span>
-              </span>
-            )}
-          </p>
-        </div>
+            {/* Fit Explanation Notice */}
+            <div className="space-y-2 mb-5 text-xs sm:text-sm text-sxtn-gray-200 leading-relaxed font-normal">
+              <p>
+                Our t-shirts are designed with a signature{" "}
+                <strong className="text-white font-semibold">Boxy Fit</strong> — cut with
+                dropped shoulders, a wider chest, and a relaxed streetwear drape.
+              </p>
+              <p className="text-white/60 text-[11px] sm:text-xs">
+                💡 <strong className="text-white/90">Sizing tip:</strong> If you prefer a traditional fitted/standard silhouette, we recommend choosing one size smaller.
+                {selectedSize && (
+                  <span className="block mt-1 text-white font-mono text-xs">
+                    Selected size: <span className="underline font-bold text-white">{selectedSize}</span>
+                  </span>
+                )}
+              </p>
+            </div>
+          </>
+        )}
 
         {/* Action Buttons: Understood */}
         <div className="flex items-center gap-3">
