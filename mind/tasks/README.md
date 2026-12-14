@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-14-hide-verified-reviews-count|2026-12-14 Hide Verified Reviews Count Badge in Customer Reviews Section]]
 - [[2026-12-09-fix-variant-sku-collision-and-restore-sizes|2026-12-09 Fix Missing Sizes on Black Boxy Dual Zipup Hoodie & Variant SKU Collision Bug]]
 - [[2026-12-08-new-collection-customer-email|2026-12-08 Customer Email Blast: New Collection Drop (Black Boxy Dual Zipup Hoodie & Maroon & Offwhite Raglan)]]
 - [[2026-12-08-remove-packaging-charge|2026-12-08 Permanently Remove Packaging Charge (₹9) Across Pricing, Checkout & UI]]

@@ -160,9 +160,6 @@ export function CustomerReviewsMarquee({ reviews }: CustomerReviewsProps) {
             ))}
           </span>
           <span className="text-white font-bold ml-1">{avgRating} / 5</span>
-          <span className="text-white/40">
-            · ({activeReviews.length} {activeReviews.length === 1 ? "verified review" : "verified reviews"})
-          </span>
         </div>
 
         {/* Horizontal Navigation & Swipe Helper */}
