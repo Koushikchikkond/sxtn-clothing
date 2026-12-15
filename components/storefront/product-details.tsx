@@ -9,7 +9,7 @@ import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
 import { flyProductToBasket } from "@/lib/cart-flight";
 import { getProductFitNote, isUpcomingProduct } from "@/lib/product-status";
-import { SIZE_MEASURES, getActiveMeasuresFromChart } from "@/lib/size-guide";
+import { SIZE_MEASURES, compareSizes, getActiveMeasuresFromChart, sortSizes } from "@/lib/size-guide";
 import { Info } from "lucide-react";
 
 interface ProductDetailsProps {
@@ -79,8 +79,8 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
     setMounted(true);
   }, []);
 
-  // Extract unique sizes from variants
-  const sizes = Array.from(new Set(variants.map((v) => v.size)));
+  // Extract unique sizes in canonical order (XS -> S -> M -> L -> XL...)
+  const sizes = sortSizes(variants.map((v) => v.size));
 
   // Find the selected variant based on size
   const selectedVariant = selectedSize
@@ -118,12 +118,16 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
     { size: "2XL", chest: "54", length: "30", shoulder: "25" },
   ];
 
-  const activeSizeChart: SizeGuideEntry[] =
+  const rawSizeChart: SizeGuideEntry[] =
     Array.isArray(product.size_chart) && product.size_chart.length > 0
       ? product.size_chart
       : isHoodie
       ? defaultHoodieChart
       : defaultTeeChart;
+
+  const activeSizeChart: SizeGuideEntry[] = [...rawSizeChart].sort((a, b) =>
+    compareSizes(a.size, b.size)
+  );
 
   const detectedMeasures = getActiveMeasuresFromChart(activeSizeChart);
   const visibleMeasures =

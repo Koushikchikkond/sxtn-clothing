@@ -15,6 +15,7 @@ import {
 import {
   ALL_MEASURE_KEYS,
   SIZE_MEASURES,
+  compareSizes,
   getActiveMeasuresFromChart,
   type SizeMeasureKey,
 } from "@/lib/size-guide";
@@ -242,13 +243,15 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
     : [];
   const [images, setImages] = useState<string[]>(initialImages);
 
-  // Variants / Sizes
+  // Variants / Sizes (always kept in canonical apparel order)
   const defaultVariants: VariantItem[] = initialProduct?.product_variants?.length
-    ? initialProduct.product_variants.map((v: any) => ({
-        id: v.id,
-        size: v.size,
-        stock: v.stock ?? 100,
-      }))
+    ? [...initialProduct.product_variants]
+        .map((v: any) => ({
+          id: v.id,
+          size: v.size,
+          stock: v.stock ?? 100,
+        }))
+        .sort((a: VariantItem, b: VariantItem) => compareSizes(a.size, b.size))
     : [
         { size: "S", stock: 100 },
         { size: "M", stock: 100 },
@@ -364,10 +367,11 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
       alert("This size is already in the list.");
       return;
     }
-    setVariantsList([
-      ...variantsList,
-      { size: trimmed, stock: parseInt(newSizeStock, 10) || 0 },
-    ]);
+    setVariantsList(
+      [...variantsList, { size: trimmed, stock: parseInt(newSizeStock, 10) || 0 }].sort(
+        (a, b) => compareSizes(a.size, b.size)
+      )
+    );
     if (!sizeGuideMap[trimmed]) {
       const fallback = DEFAULT_MEASURE_VALUES[trimmed] || {};
       setSizeGuideMap((prev) => ({

@@ -7,6 +7,7 @@ import { Product, ProductImage } from "@/types/database.types";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { isUpcomingProduct } from "@/lib/product-status";
+import { sortSizes } from "@/lib/size-guide";
 
 export type ProductWithImages = Product & {
   product_images: ProductImage[];
@@ -38,7 +39,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const variants = product.product_variants || [];
   const isOutOfStock =
     !isUpcoming && variants.length > 0 && variants.every((v) => (v.stock ?? 0) <= 0);
-  const availableSizes = variants.map((v) => v.size).filter(Boolean);
+  const availableSizes = sortSizes(variants.map((v) => v.size));
 
   const handleTouchStart = (e: React.TouchEvent) => {
     swipedRef.current = false;

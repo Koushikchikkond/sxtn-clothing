@@ -7,6 +7,7 @@ import type { Order, OrderItem, OrderReturn, OrderReview } from "@/types/databas
 import { CustomerOrderActions } from "@/components/account/customer-order-actions";
 import { CustomerOrderRating } from "@/components/account/customer-order-rating";
 import { AlertCircle, LogIn, Sparkles } from "lucide-react";
+import { compareSizes } from "@/lib/size-guide";
 
 const STATUS_COLOURS: Record<string, string> = {
   pending: "#f59e0b",
@@ -139,10 +140,12 @@ export default async function OrderDetailPage({
     );
 
     if (foundProduct && foundProduct.product_variants) {
-      variants = (foundProduct.product_variants as any[]).map((v) => ({
-        size: String(v.size),
-        stock: Number(v.stock) || 0,
-      }));
+      variants = (foundProduct.product_variants as any[])
+        .map((v) => ({
+          size: String(v.size),
+          stock: Number(v.stock) || 0,
+        }))
+        .sort((a, b) => compareSizes(a.size, b.size));
     }
 
     return {
