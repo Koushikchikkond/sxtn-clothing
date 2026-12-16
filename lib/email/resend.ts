@@ -5,11 +5,13 @@ import {
   getPaymentFailedHtml,
   getReturnStatusUpdateHtml,
   getProductLiveNotificationHtml,
+  getCustomAdminMailHtml,
   EmailOrderItem,
   EmailAddress,
 } from "./templates";
 
 export type EmailSenderType =
+  | "care"
   | "orders"
   | "shipping"
   | "support"
@@ -26,6 +28,12 @@ export function getSenderEmail(type: EmailSenderType = "default"): string {
   // Extract domain from base, e.g. "6xtn.in"
   const domainMatch = base.match(/@([a-zA-Z0-9.-]+)/);
   const domain = domainMatch ? domainMatch[1] : "6xtn.in";
+
+  if (type === "care") {
+    const custom = process.env.RESEND_FROM_CARE?.trim().replace(/^["']|["']$/g, "");
+    if (custom) return custom;
+    return `6XTN Care <care@${domain}>`;
+  }
 
   if (type === "orders") {
     const custom = process.env.RESEND_FROM_ORDERS?.trim().replace(/^["']|["']$/g, "");
@@ -334,7 +342,66 @@ export async function sendProductLiveNotificationEmail(params: {
   }
 }
 
+export async function sendCustomAdminEmail(params: {
+  to: string;
+  subject: string;
+  message: string;
+  senderType?: EmailSenderType;
+  attachments?: Array<{ url: string; filename?: string }>;
+}) {
+  const resend = getResendClient();
+  if (!resend) return { success: false, skipped: true, error: "RESEND_API_KEY missing" };
+
+  try {
+    const attachments = Array.isArray(params.attachments) ? params.attachments : [];
+    const html = getCustomAdminMailHtml({
+      subject: params.subject,
+      message: params.message,
+      attachments,
+    });
+    const text =
+      attachments.length > 0
+        ? `${params.message.trim()}\n\nAttachments:\n${attachments
+            .map((a, i) => `- ${a.filename || `Image ${i + 1}`}: ${a.url}`)
+            .join("\n")}\n\nTeam 6XTN`
+        : `${params.message.trim()}\n\nTeam 6XTN`;
+
+    const sender = getSenderEmail(params.senderType || "care");
+
+    const { data, error } = await resend.emails.send({
+      from: sender,
+      replyTo: "6xtn.in@gmail.com",
+      to: [params.to],
+      subject: params.subject,
+      html,
+      text,
+      ...(attachments.length > 0
+        ? {
+            attachments: attachments.map((a, i) => ({
+              path: a.url,
+              filename: a.filename || `attachment-${i + 1}.png`,
+            })),
+          }
+        : {}),
+    });
+
+    if (error) {
+      console.error("[Resend] Failed to send custom admin email:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, id: data?.id };
+  } catch (err: unknown) {
+    console.error("[Resend] Unexpected error sending custom admin email:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to send email",
+    };
+  }
+}
+
 export const AVAILABLE_SENDERS = [
+  { id: "care", email: "care@6xtn.in", label: "6XTN Care", desc: "Direct admin customer emails & screenshots" },
   { id: "orders", email: "orders@6xtn.in", label: "6XTN Orders", desc: "Order confirmation, payment receipts, order received" },
   { id: "shipping", email: "shipping@6xtn.in", label: "6XTN Shipping", desc: "Out for delivery, dispatched, tracking numbers, delivered" },
   { id: "support", email: "support@6xtn.in", label: "6XTN Support", desc: "Order cancellation with reasons, refund updates, failed payments" },

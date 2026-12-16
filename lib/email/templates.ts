@@ -748,3 +748,73 @@ export function getProductLiveNotificationHtml(params: {
 
   return baseEmailWrapper(`${productName} Is Now Live — 6XTN`, content);
 }
+
+export function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * 6. Direct Admin Custom Email (Clean responsive message + optional screenshots)
+ */
+export function getCustomAdminMailHtml(params: {
+  subject: string;
+  message: string;
+  attachments?: Array<{ url: string; filename?: string }>;
+}): string {
+  const safeSubject = escapeHtml(params.subject);
+  const safeParagraphs = params.message
+    .trim()
+    .split(/\n{2,}/)
+    .map(
+      (block) =>
+        `<p style="margin: 0 0 14px 0;">${escapeHtml(block).replace(/\n/g, "<br />")}</p>`
+    )
+    .join("");
+
+  const attachments = Array.isArray(params.attachments) ? params.attachments : [];
+  const imagesHtml =
+    attachments.length > 0
+      ? `
+    <div style="margin: 20px 0 10px 0;">
+      ${attachments
+        .map(
+          (att, idx) => `
+        <div style="margin-bottom: 14px;">
+          <img
+            src="${escapeHtml(att.url)}"
+            alt="${escapeHtml(att.filename || `Attachment ${idx + 1}`)}"
+            style="display: block; max-width: 100%; width: 460px; height: auto; border: 1px solid #e5e5e5; border-radius: 4px;"
+          />
+        </div>
+      `
+        )
+        .join("")}
+    </div>
+  `
+      : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${safeSubject}</title>
+</head>
+<body style="margin: 0; padding: 16px; background-color: #ffffff; color: #111111; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.6;">
+  <div style="max-width: 580px;">
+    ${safeParagraphs}
+    ${imagesHtml}
+    <p style="margin: 22px 0 0 0; color: #333333;">
+      Thanks,<br />
+      <strong>Team 6XTN</strong><br />
+      <a href="${SITE_URL}" style="color: #111111; font-size: 13px;">${SITE_URL}</a>
+    </p>
+  </div>
+</body>
+</html>`;
+}
