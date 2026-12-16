@@ -4,6 +4,7 @@ import Image from "next/image";
 import { createStaticClient } from "@/lib/supabase/static";
 import { ProductDetails } from "@/components/storefront/product-details";
 import { isUpcomingProduct } from "@/lib/product-status";
+import { getProductFitNoteContent } from "@/lib/fit-notes";
 import { ShoppingBag } from "lucide-react";
 import type { Product, ProductImage, ProductVariant } from "@/types/database.types";
 
@@ -65,6 +66,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const typedProduct = product as unknown as ProductWithRelations;
+  const fitNoteContent = await getProductFitNoteContent(typedProduct.id, supabase);
 
   const sortedImages = [...(typedProduct.product_images || [])].sort(
     (a, b) => a.position - b.position
@@ -106,6 +108,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
           product={typedProduct}
           images={sortedImages}
           variants={typedProduct.product_variants || []}
+          fitNoteContent={fitNoteContent}
         />
       </div>
 

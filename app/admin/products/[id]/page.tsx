@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ProductForm } from "@/components/admin/product-form";
 import { getProductCatalogStatus } from "@/lib/product-status";
+import { getProductFitNoteContent } from "@/lib/fit-notes";
 
 export const metadata = { title: "Edit Product — 6XTN Admin" };
 
@@ -24,6 +25,8 @@ export default async function AdminProductEditPage({
   if (!product) {
     notFound();
   }
+
+  const fitNoteContent = await getProductFitNoteContent((product as any).id);
 
   return (
     <div style={{ maxWidth: "860px" }}>
@@ -133,7 +136,13 @@ export default async function AdminProductEditPage({
       </div>
 
       {/* Full interactive product form */}
-      <ProductForm initialProduct={product} />
+      <ProductForm
+        initialProduct={{
+          ...(product as any),
+          fit_note_title: fitNoteContent?.title ?? "",
+          fit_note_message: fitNoteContent?.message ?? "",
+        }}
+      />
     </div>
   );
 }

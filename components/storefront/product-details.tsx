@@ -8,7 +8,8 @@ import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
 import { flyProductToBasket } from "@/lib/cart-flight";
-import { getProductFitNote, isUpcomingProduct } from "@/lib/product-status";
+import { getProductFitNote, isSizeFinderEnabled, isUpcomingProduct } from "@/lib/product-status";
+import type { ProductFitNoteContent } from "@/lib/fit-notes";
 import { SIZE_MEASURES, compareSizes, getActiveMeasuresFromChart, sortSizes } from "@/lib/size-guide";
 import { Info } from "lucide-react";
 
@@ -16,9 +17,15 @@ interface ProductDetailsProps {
   product: Product;
   images: ProductImage[];
   variants: ProductVariant[];
+  fitNoteContent?: ProductFitNoteContent | null;
 }
 
-export function ProductDetails({ product, images, variants }: ProductDetailsProps) {
+export function ProductDetails({
+  product,
+  images,
+  variants,
+  fitNoteContent = null,
+}: ProductDetailsProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
@@ -29,7 +36,8 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
 
   // Fit Guide Modal state
   const [showFitGuide, setShowFitGuide] = useState(false);
-  const [fitGuideMode, setFitGuideMode] = useState<"confirm" | "view">("confirm");
+  const [fitGuideMode, setFitGuideMode] = useState<"select" | "confirm" | "view">("confirm");
+  const [fitCheckHandled, setFitCheckHandled] = useState(false);
 
   // Touch swipe state
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -92,9 +100,10 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
   const currentPrice = selectedVariant?.price_override ?? product.price;
   const isOutOfStock = !isUpcoming && !!(selectedSize && (!selectedVariant || selectedVariant.stock <= 0));
 
-  // Fit note mode configured in Admin ("boxy" vs "normal")
+  // Fit note mode & optional interactive size finder configured in Admin
   const fitNoteType = getProductFitNote(product);
   const isBoxyFit = fitNoteType === "boxy";
+  const sizeFinderEnabled = isSizeFinderEnabled(product);
 
   // Dynamic Size Chart resolution (custom product size chart or sensible default)
   const isHoodie =
@@ -135,13 +144,22 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
       ? SIZE_MEASURES.filter((m) => detectedMeasures.includes(m.key))
       : SIZE_MEASURES.slice(0, 2); // Length & Chest fallback
 
-  function handleFitGuideConfirm() {
-    handleAddToCart(true);
+  function handleFitGuideConfirm(overrideSize?: string) {
+    setFitCheckHandled(true);
+    handleAddToCart(true, overrideSize);
   }
 
-  async function handleAddToCart(skipFitNotice?: boolean | React.MouseEvent) {
+  async function handleAddToCart(
+    skipFitNotice?: boolean | React.MouseEvent,
+    overrideSize?: string
+  ) {
     const shouldSkip = typeof skipFitNotice === "boolean" ? skipFitNotice : false;
-    if (!selectedSize || !selectedVariant) {
+    const effectiveSize = overrideSize || selectedSize;
+    const effectiveVariant = effectiveSize
+      ? variants.find((v) => v.size === effectiveSize)
+      : null;
+
+    if (!effectiveSize || !effectiveVariant) {
       setSizeError(true);
       setTimeout(() => setSizeError(false), 2000);
       return;
@@ -149,20 +167,20 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
 
     if (!mounted) return;
 
-    // Show configured Fit Note popup each time user adds to bag
-    if (!shouldSkip) {
+    // Show configured Fit Note popup when customer adds to bag if not yet handled
+    if (!shouldSkip && !fitCheckHandled) {
       setFitGuideMode("confirm");
       setShowFitGuide(true);
       return;
     }
 
     // Client-side stock guard
-    const availableStock = selectedVariant.stock ?? 0;
+    const availableStock = effectiveVariant.stock ?? 0;
     if (availableStock <= 0) return;
 
     const { useCartStore } = await import("@/lib/stores/cart.store");
     const cartItems = useCartStore.getState().items;
-    const existingInCart = cartItems.find((i) => i.variantId === selectedVariant.id);
+    const existingInCart = cartItems.find((i) => i.variantId === effectiveVariant.id);
     const currentInCart = existingInCart?.quantity ?? 0;
 
     // Cap requested qty to what's actually available beyond what's already in bag
@@ -183,14 +201,14 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
       onImpact: () => {
         for (let i = 0; i < effectiveQty; i++) {
           addItem({
-            variantId: selectedVariant.id,
+            variantId: effectiveVariant.id,
             productId: product.id,
             productSlug: product.slug,
             name: product.name,
             imageUrl: itemImage,
-            price: currentPrice,
-            size: selectedSize,
-            color: selectedVariant.color,
+            price: effectiveVariant.price_override ?? product.price,
+            size: effectiveSize,
+            color: effectiveVariant.color,
             stock: availableStock,
           });
         }
@@ -350,7 +368,13 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
                   type="button"
                   disabled={isOOS}
                   onClick={() => {
-                    if (!isOOS) setSelectedSize(size);
+                    if (!isOOS) {
+                      setSelectedSize(size);
+                      if (sizeFinderEnabled && !fitCheckHandled) {
+                        setFitGuideMode("select");
+                        setShowFitGuide(true);
+                      }
+                    }
                   }}
                   style={{ WebkitTapHighlightColor: "transparent" }}
                   className={cn(
@@ -568,13 +592,22 @@ export function ProductDetails({ product, images, variants }: ProductDetailsProp
           </div>
         </div>
       </div>
-      {/* Fit Guide Reference Modal */}
+      {/* Fit Guide & Size Recommender Modal */}
       <FitGuideModal
         isOpen={showFitGuide}
         onClose={() => setShowFitGuide(false)}
+        onSkip={() => setFitCheckHandled(true)}
+        onSelectSize={(chosenSize) => {
+          setSelectedSize(chosenSize);
+          setFitCheckHandled(true);
+        }}
         onConfirm={handleFitGuideConfirm}
         mode={fitGuideMode}
         fitType={fitNoteType}
+        sizeFinderEnabled={sizeFinderEnabled}
+        fitNoteContent={fitNoteContent}
+        availableVariants={variants.map((v) => ({ size: v.size, stock: v.stock }))}
+        sizeChart={activeSizeChart}
         selectedSize={selectedSize}
       />
     </div>

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { applyUpcomingTag, getProductCatalogStatus, type ProductCatalogStatus } from "@/lib/product-status";
+import { saveProductFitNoteContent, type ProductFitNoteContent } from "@/lib/fit-notes";
 import { sendProductLiveNotificationEmail } from "@/lib/email/resend";
 
 export const runtime = "nodejs";
@@ -23,10 +24,12 @@ export async function POST(
       status,
       skipDbUpdate = false,
       notifySubscribers,
+      fitNote,
     }: {
       status?: ProductCatalogStatus;
       skipDbUpdate?: boolean;
       notifySubscribers?: boolean;
+      fitNote?: ProductFitNoteContent | null;
     } = body;
 
     if (!status || !["live", "upcoming", "draft"].includes(status)) {
@@ -63,6 +66,10 @@ export async function POST(
       if (updateErr) {
         return NextResponse.json({ error: updateErr.message }, { status: 500 });
       }
+    }
+
+    if (fitNote !== undefined) {
+      await saveProductFitNoteContent(id, fitNote, adminDb);
     }
 
     // Send launch emails with product T-shirt image when moving Upcoming -> Live (or explicitly requested)

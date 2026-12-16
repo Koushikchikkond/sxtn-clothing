@@ -6,12 +6,15 @@ import { ImageUpload } from "./image-upload";
 import { createClient } from "@/lib/supabase/client";
 import {
   applyFitNoteTag,
+  applySizeFinderTag,
   applyUpcomingTag,
   getProductCatalogStatus,
   getProductFitNote,
+  isSizeFinderEnabled,
   type ProductCatalogStatus,
   type ProductFitNoteType,
 } from "@/lib/product-status";
+import { getDefaultSizeBand } from "@/lib/size-recommender";
 import {
   ALL_MEASURE_KEYS,
   SIZE_MEASURES,
@@ -233,6 +236,15 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
   const [fitNoteType, setFitNoteType] = useState<ProductFitNoteType>(() =>
     getProductFitNote(initialProduct)
   );
+  const [sizeFinderEnabled, setSizeFinderEnabled] = useState<boolean>(() =>
+    isSizeFinderEnabled(initialProduct)
+  );
+  const [fitNoteTitle, setFitNoteTitle] = useState<string>(
+    initialProduct?.fit_note_title ?? ""
+  );
+  const [fitNoteMessage, setFitNoteMessage] = useState<string>(
+    initialProduct?.fit_note_message ?? ""
+  );
   const existingTags: string[] = Array.isArray(initialProduct?.tags) ? initialProduct.tags : [];
 
   // Images
@@ -322,6 +334,64 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
       if (prev.includes(key)) return prev;
       const next = [...prev, key];
       return ALL_MEASURE_KEYS.filter((k) => next.includes(k));
+    });
+  };
+
+  // Optional per-size height/weight bounds for Size Finder suggestions
+  type SizeRangeFields = {
+    min_height_cm: string;
+    max_height_cm: string;
+    min_weight_kg: string;
+    max_weight_kg: string;
+  };
+  const [sizeRangeMap, setSizeRangeMap] = useState<Record<string, SizeRangeFields>>(() => {
+    const existingChart = initialProduct?.size_chart;
+    const map: Record<string, SizeRangeFields> = {};
+    if (Array.isArray(existingChart)) {
+      existingChart.forEach((item: any) => {
+        if (item?.size) {
+          map[item.size] = {
+            min_height_cm: item.min_height_cm != null ? String(item.min_height_cm) : "",
+            max_height_cm: item.max_height_cm != null ? String(item.max_height_cm) : "",
+            min_weight_kg: item.min_weight_kg != null ? String(item.min_weight_kg) : "",
+            max_weight_kg: item.max_weight_kg != null ? String(item.max_weight_kg) : "",
+          };
+        }
+      });
+    }
+    return map;
+  });
+
+  const updateSizeRangeField = (
+    size: string,
+    field: keyof SizeRangeFields,
+    val: string
+  ) => {
+    setSizeRangeMap((prev) => ({
+      ...prev,
+      [size]: {
+        min_height_cm: prev[size]?.min_height_cm ?? "",
+        max_height_cm: prev[size]?.max_height_cm ?? "",
+        min_weight_kg: prev[size]?.min_weight_kg ?? "",
+        max_weight_kg: prev[size]?.max_weight_kg ?? "",
+        [field]: val,
+      },
+    }));
+  };
+
+  const fillDefaultSizeRanges = () => {
+    setSizeRangeMap((prev) => {
+      const next = { ...prev };
+      variantsList.forEach((v) => {
+        const def = getDefaultSizeBand(v.size);
+        next[v.size] = {
+          min_height_cm: next[v.size]?.min_height_cm || def.minHeightCm,
+          max_height_cm: next[v.size]?.max_height_cm || def.maxHeightCm,
+          min_weight_kg: next[v.size]?.min_weight_kg || def.minWeightKg,
+          max_weight_kg: next[v.size]?.max_weight_kg || def.maxWeightKg,
+        };
+      });
+      return next;
     });
   };
 
@@ -416,17 +486,37 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         resolvedCategoryId = (cat as any).id;
       }
 
-      // Prepare size_chart payload for all current variants using only active measure columns
+      // Prepare size_chart payload for all current variants using active measure columns + optional finder ranges
+      const sortedVariantsForChart = [...variantsList].sort((a, b) =>
+        compareSizes(a.size, b.size)
+      );
+      const hasAnyCustomRanges = sortedVariantsForChart.some((v) => {
+        const r = sizeRangeMap[v.size];
+        return (
+          r &&
+          (r.min_height_cm.trim() ||
+            r.max_height_cm.trim() ||
+            r.min_weight_kg.trim() ||
+            r.max_weight_kg.trim())
+        );
+      });
       const sizeChartPayload =
-        activeMeasures.length > 0
-          ? variantsList.map((v) => {
+        activeMeasures.length > 0 || (sizeFinderEnabled && hasAnyCustomRanges)
+          ? sortedVariantsForChart.map((v) => {
               const m = sizeGuideMap[v.size] || {};
-              const entry: { size: string } & Partial<Record<SizeMeasureKey, string>> = {
+              const r = sizeRangeMap[v.size];
+              const entry: Record<string, string> = {
                 size: v.size,
               };
               activeMeasures.forEach((key) => {
                 entry[key] = m[key] ?? "";
               });
+              if (sizeFinderEnabled && r) {
+                if (r.min_height_cm.trim()) entry.min_height_cm = r.min_height_cm.trim();
+                if (r.max_height_cm.trim()) entry.max_height_cm = r.max_height_cm.trim();
+                if (r.min_weight_kg.trim()) entry.min_weight_kg = r.min_weight_kg.trim();
+                if (r.max_weight_kg.trim()) entry.max_weight_kg = r.max_weight_kg.trim();
+              }
               return entry;
             })
           : [];
@@ -451,9 +541,12 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
         compare_at_price: compareAtPrice ? parseFloat(compareAtPrice) : null,
         category_id: resolvedCategoryId,
         is_active: catalogStatus !== "draft",
-        tags: applyFitNoteTag(
-          applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
-          fitNoteType
+        tags: applySizeFinderTag(
+          applyFitNoteTag(
+            applyUpcomingTag(existingTags, catalogStatus === "upcoming"),
+            fitNoteType
+          ),
+          sizeFinderEnabled
         ),
         features: uppercaseFeatures.length > 0 ? uppercaseFeatures : null,
         wash_care: uppercaseWashCare.length > 0 ? uppercaseWashCare : null,
@@ -571,6 +664,10 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
             status: catalogStatus,
             skipDbUpdate: true,
             notifySubscribers: wentLive,
+            fitNote: {
+              title: fitNoteTitle.trim(),
+              message: fitNoteMessage.trim(),
+            },
           }),
         });
         if (syncRes.ok) {
@@ -731,46 +828,127 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
           )}
         </div>
 
-        {/* Storefront Fit Note Popup Mode */}
-        <div style={{ background: "#f9f9f9", border: "2px solid #000", padding: "14px" }}>
-          <label style={labelStyle}>Fit Note Popup *</label>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
-            {[
-              {
-                key: "boxy" as const,
-                title: "Boxy / Oversized Fit",
-                desc: "Shows current Boxy vs Regular guide image & oversized size-down tip",
-              },
-              {
-                key: "normal" as const,
-                title: "Normal Size Confirmation",
-                desc: "Shows a simple regular-fit size confirmation message before adding to bag",
-              },
-            ].map((opt) => {
-              const selected = fitNoteType === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setFitNoteType(opt.key)}
-                  style={{
-                    padding: "10px 12px",
-                    textAlign: "left",
-                    border: `2px solid ${selected ? "#000" : "#d4d4d4"}`,
-                    background: selected ? "#000" : "#fff",
-                    color: selected ? "#fff" : "#111",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div style={{ fontSize: "0.78rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                    {selected ? `✓ ${opt.title}` : opt.title}
-                  </div>
-                  <div style={{ fontSize: "0.7rem", marginTop: "3px", opacity: selected ? 0.88 : 0.65 }}>
-                    {opt.desc}
-                  </div>
-                </button>
-              );
-            })}
+        {/* Storefront Fit Note Popup & Size Finder Config */}
+        <div style={{ background: "#f9f9f9", border: "2px solid #000", padding: "14px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div>
+            <label style={labelStyle}>Fit Note Popup *</label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+              {[
+                {
+                  key: "boxy" as const,
+                  title: "Boxy / Oversized Fit",
+                  desc: "Shows current Boxy vs Regular guide image & oversized size-down tip",
+                },
+                {
+                  key: "normal" as const,
+                  title: "Normal Size Confirmation",
+                  desc: "Shows a simple regular-fit size confirmation message",
+                },
+              ].map((opt) => {
+                const selected = fitNoteType === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setFitNoteType(opt.key)}
+                    style={{
+                      padding: "10px 12px",
+                      textAlign: "left",
+                      border: `2px solid ${selected ? "#000" : "#d4d4d4"}`,
+                      background: selected ? "#000" : "#fff",
+                      color: selected ? "#fff" : "#111",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ fontSize: "0.78rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      {selected ? `✓ ${opt.title}` : opt.title}
+                    </div>
+                    <div style={{ fontSize: "0.7rem", marginTop: "3px", opacity: selected ? 0.88 : 0.65 }}>
+                      {opt.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Optional Interactive Size Finder Toggle */}
+          <div style={{ paddingTop: "10px", borderTop: "1px dashed #ccc" }}>
+            <label style={labelStyle}>Height / Weight Size Suggestion Popup (Optional)</label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
+              <button
+                type="button"
+                onClick={() => setSizeFinderEnabled(true)}
+                style={{
+                  padding: "10px 12px",
+                  textAlign: "left",
+                  border: `2px solid ${sizeFinderEnabled ? "#000" : "#d4d4d4"}`,
+                  background: sizeFinderEnabled ? "#000" : "#fff",
+                  color: sizeFinderEnabled ? "#fff" : "#111",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ fontSize: "0.76rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                  {sizeFinderEnabled ? "✓ Enabled (Default)" : "Enabled (Default)"}
+                </div>
+                <div style={{ fontSize: "0.69rem", marginTop: "3px", opacity: sizeFinderEnabled ? 0.88 : 0.65 }}>
+                  Clicking size opens Fit Note → asks Height (cm/inch) + optional Weight → suggests size (with Skip)
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSizeFinderEnabled(false)}
+                style={{
+                  padding: "10px 12px",
+                  textAlign: "left",
+                  border: `2px solid ${!sizeFinderEnabled ? "#000" : "#d4d4d4"}`,
+                  background: !sizeFinderEnabled ? "#000" : "#fff",
+                  color: !sizeFinderEnabled ? "#fff" : "#111",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ fontSize: "0.76rem", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                  {!sizeFinderEnabled ? "✓ Disabled (Fit Note Only)" : "Disabled (Fit Note Only)"}
+                </div>
+                <div style={{ fontSize: "0.69rem", marginTop: "3px", opacity: !sizeFinderEnabled ? 0.88 : 0.65 }}>
+                  Do not ask height/weight or suggest sizes for this product
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Editable Fit Note Alert Notification Text */}
+          <div style={{ paddingTop: "10px", borderTop: "1px dashed #ccc", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div>
+              <label style={labelStyle}>Popup Alert Title (Optional — leaves default if empty)</label>
+              <input
+                type="text"
+                maxLength={120}
+                value={fitNoteTitle}
+                onChange={(e) => setFitNoteTitle(e.target.value)}
+                placeholder={
+                  fitNoteType === "normal"
+                    ? "Fit Note: Size Confirmation"
+                    : "Fit Note: Boxy vs Regular"
+                }
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>Popup Alert Notification Message (Optional — leaves default if empty)</label>
+              <textarea
+                rows={3}
+                maxLength={600}
+                value={fitNoteMessage}
+                onChange={(e) => setFitNoteMessage(e.target.value)}
+                placeholder={
+                  fitNoteType === "normal"
+                    ? "This piece has a Standard Regular Fit — designed to match your normal size. Please check the measurements or use our quick size finder."
+                    : "Our t-shirts are designed with a signature Boxy Fit — cut with dropped shoulders, a wider chest, and a relaxed streetwear drape."
+                }
+                style={{ ...inputStyle, resize: "vertical" }}
+              />
+            </div>
           </div>
         </div>
 
@@ -1201,6 +1379,108 @@ export function ProductForm({ initialProduct }: ProductFormProps = {}) {
             );
           })()}
         </div>
+
+        {/* ── Optional Per-Size Height & Weight Suggestion Ranges ── */}
+        {sizeFinderEnabled && variantsList.length > 0 && (
+          <div style={{ marginTop: "12px", paddingTop: "20px", borderTop: "2px dashed #e5e5e5", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <div>
+                <label style={{ ...labelStyle, margin: 0 }}>
+                  Size Finder Height &amp; Weight Ranges (Optional)
+                </label>
+                <span style={{ fontSize: "0.75rem", color: "#666", display: "block", marginTop: "2px" }}>
+                  Leave blank to use automatic smart size algorithm defaults, or override per size.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={fillDefaultSizeRanges}
+                style={{
+                  padding: "6px 12px",
+                  border: "1px solid #000",
+                  background: "#fff",
+                  color: "#000",
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  cursor: "pointer",
+                }}
+              >
+                Fill Default Ranges
+              </button>
+            </div>
+
+            <div style={{ border: "2px solid #000", background: "#fff", overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "520px" }}>
+                <thead>
+                  <tr style={{ background: "#000", color: "#fff" }}>
+                    <th style={{ padding: "9px 12px", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                      Size
+                    </th>
+                    <th style={{ padding: "9px 12px", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                      Min Height (cm)
+                    </th>
+                    <th style={{ padding: "9px 12px", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                      Max Height (cm)
+                    </th>
+                    <th style={{ padding: "9px 12px", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                      Min Weight (kg)
+                    </th>
+                    <th style={{ padding: "9px 12px", textAlign: "left", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                      Max Weight (kg)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {variantsList.map((v) => {
+                    const def = getDefaultSizeBand(v.size);
+                    const r = sizeRangeMap[v.size] || {
+                      min_height_cm: "",
+                      max_height_cm: "",
+                      min_weight_kg: "",
+                      max_weight_kg: "",
+                    };
+                    return (
+                      <tr key={`range-${v.size}`} style={{ borderBottom: "1px solid #eee" }}>
+                        <td style={{ padding: "8px 12px", fontWeight: 800, fontSize: "0.9rem" }}>
+                          {v.size}
+                        </td>
+                        {(
+                          [
+                            ["min_height_cm", def.minHeightCm || "e.g. 165"],
+                            ["max_height_cm", def.maxHeightCm || "e.g. 173"],
+                            ["min_weight_kg", def.minWeightKg || "e.g. 55"],
+                            ["max_weight_kg", def.maxWeightKg || "e.g. 68"],
+                          ] as const
+                        ).map(([fieldKey, ph]) => (
+                          <td key={fieldKey} style={{ padding: "8px 10px" }}>
+                            <input
+                              type="number"
+                              min="0"
+                              value={r[fieldKey]}
+                              onChange={(e) =>
+                                updateSizeRangeField(v.size, fieldKey, e.target.value)
+                              }
+                              placeholder={ph}
+                              style={{
+                                width: "96px",
+                                padding: "6px 8px",
+                                border: "1px solid #000",
+                                fontSize: "0.85rem",
+                                fontWeight: 700,
+                              }}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* ── Section 5: Features ──────────────────────────── */}

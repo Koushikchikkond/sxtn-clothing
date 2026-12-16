@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-16-size-finder-fit-note-wizard|2026-12-16 Interactive 3-Step Fit Note & Height/Weight Size Recommender Popup]]
 - [[2026-12-16-admin-mail-panel|2026-12-16 Admin Mail Center (Customer Dropdown, Manual Email, Message & Screenshot Attachments via Resend)]]
 - [[2026-12-15-canonical-size-ordering|2026-12-15 Canonical Garment Size Ordering Across Product Details, Size Guide, Notify Me & Admin]]
 - [[2026-12-14-hide-verified-reviews-count|2026-12-14 Hide Verified Reviews Count Badge in Customer Reviews Section]]
