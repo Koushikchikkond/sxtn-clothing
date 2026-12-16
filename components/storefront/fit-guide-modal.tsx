@@ -317,7 +317,7 @@ export function FitGuideModal({
                   type="button"
                   onClick={handleSkipAction}
                   style={{ WebkitTapHighlightColor: "transparent" }}
-                  className="h-11 sm:h-12 px-5 border border-white/25 text-white/80 hover:text-white hover:border-white/50 font-display font-bold text-xs sm:text-sm tracking-wider uppercase transition-colors rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto shrink-0 h-11 sm:h-12 px-5 inline-flex items-center justify-center border border-white/25 text-white/80 hover:text-white hover:border-white/50 font-display font-bold text-xs sm:text-sm tracking-wider uppercase leading-none transition-colors rounded-sm cursor-pointer"
                 >
                   Skip
                 </button>
@@ -325,10 +325,10 @@ export function FitGuideModal({
                   type="button"
                   onClick={() => setStep(2)}
                   style={{ WebkitTapHighlightColor: "transparent" }}
-                  className="flex-1 h-11 sm:h-12 px-5 flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase transition-colors rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto sm:flex-1 h-11 sm:h-12 px-5 inline-flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase leading-none transition-colors rounded-sm cursor-pointer"
                 >
-                  Next
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Next</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </div>
             ) : (
@@ -336,7 +336,7 @@ export function FitGuideModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-11 sm:h-12 px-5 border border-white/20 text-white/70 hover:text-white hover:border-white/40 font-display font-bold text-xs sm:text-sm tracking-wider uppercase transition-colors rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto shrink-0 h-11 sm:h-12 px-5 inline-flex items-center justify-center border border-white/20 text-white/70 hover:text-white hover:border-white/40 font-display font-bold text-xs sm:text-sm tracking-wider uppercase leading-none transition-colors rounded-sm cursor-pointer"
                 >
                   Close
                 </button>
@@ -350,10 +350,10 @@ export function FitGuideModal({
                     onClose();
                   }}
                   style={{ WebkitTapHighlightColor: "transparent" }}
-                  className="flex-1 h-11 sm:h-12 px-5 flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase transition-colors rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto sm:flex-1 h-11 sm:h-12 px-5 inline-flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase leading-none transition-colors rounded-sm cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
-                  {isConfirmMode ? "Understood & Add to Bag" : "Understood"}
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>{isConfirmMode ? "Understood & Add to Bag" : "Understood"}</span>
                 </button>
               </div>
             )}
@@ -524,19 +524,19 @@ export function FitGuideModal({
 
             {/* Actions */}
             <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="flex-1 sm:flex-none h-11 sm:h-12 px-3.5 border border-white/20 text-white/70 hover:text-white flex items-center justify-center gap-1 text-xs font-display font-bold uppercase tracking-wider rounded-sm cursor-pointer"
+                  className="flex-1 sm:flex-none h-11 sm:h-12 px-3.5 border border-white/20 text-white/70 hover:text-white inline-flex items-center justify-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider leading-none rounded-sm cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Back
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span>Back</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleSkipAction}
-                  className="flex-1 sm:flex-none h-11 sm:h-12 px-4 border border-white/25 text-white/80 hover:text-white text-xs font-display font-bold uppercase tracking-wider rounded-sm cursor-pointer"
+                  className="flex-1 sm:flex-none h-11 sm:h-12 px-4 border border-white/25 text-white/80 hover:text-white inline-flex items-center justify-center text-xs font-display font-bold uppercase tracking-wider leading-none rounded-sm cursor-pointer"
                 >
                   Skip
                 </button>
@@ -544,10 +544,10 @@ export function FitGuideModal({
               <button
                 type="submit"
                 style={{ WebkitTapHighlightColor: "transparent" }}
-                className="flex-1 h-11 sm:h-12 px-4 flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase transition-colors rounded-sm cursor-pointer"
+                className="w-full sm:w-auto sm:flex-1 h-11 sm:h-12 px-5 inline-flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase leading-none transition-colors rounded-sm cursor-pointer"
               >
-                Next
-                <ArrowRight className="w-4 h-4" />
+                <span>Next</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           </form>
@@ -601,7 +601,7 @@ export function FitGuideModal({
                 <button
                   type="button"
                   onClick={() => handleApplySize(selectedSize)}
-                  className="h-11 sm:h-12 px-4 border border-white/25 text-white/80 hover:text-white font-display font-bold text-xs tracking-wider uppercase rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto shrink-0 h-11 sm:h-12 px-4 inline-flex items-center justify-center border border-white/25 text-white/80 hover:text-white font-display font-bold text-xs tracking-wider uppercase leading-none rounded-sm cursor-pointer"
                 >
                   Keep {selectedSize}
                 </button>
@@ -611,12 +611,14 @@ export function FitGuideModal({
                   type="button"
                   onClick={() => handleApplySize(targetSuggestedSize)}
                   style={{ WebkitTapHighlightColor: "transparent" }}
-                  className="flex-1 h-11 sm:h-12 px-4 flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase transition-colors rounded-sm cursor-pointer"
+                  className="w-full sm:w-auto sm:flex-1 h-11 sm:h-12 px-4 inline-flex items-center justify-center gap-2 bg-white text-black hover:bg-white/90 font-display font-bold text-xs sm:text-sm tracking-widest uppercase leading-none transition-colors rounded-sm cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
-                  {isConfirmMode
-                    ? `Use ${targetSuggestedSize} & Add to Bag`
-                    : `Select Size ${targetSuggestedSize}`}
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isConfirmMode
+                      ? `Use ${targetSuggestedSize} & Add to Bag`
+                      : `Select Size ${targetSuggestedSize}`}
+                  </span>
                 </button>
               )}
             </div>
