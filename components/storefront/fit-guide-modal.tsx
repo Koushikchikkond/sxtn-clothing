@@ -9,6 +9,7 @@ import type { SizeGuideEntry } from "@/types/database.types";
 import { SIZE_MEASURES } from "@/lib/size-guide";
 import {
   heightToCm,
+  isBottomWearSizeChart,
   recommendProductSize,
   type SizeFitPreference,
   type SizeRecommendationResult,
@@ -58,6 +59,8 @@ export function FitGuideModal({
   const [heightFeetInput, setHeightFeetInput] = useState("");
   const [heightInchesInput, setHeightInchesInput] = useState("");
   const [weightKgInput, setWeightKgInput] = useState("");
+  const [waistUnit, setWaistUnit] = useState<"in" | "cm">("in");
+  const [waistInput, setWaistInput] = useState("");
   const [fitPreference, setFitPreference] = useState<SizeFitPreference>("regular");
   const [heightError, setHeightError] = useState<string | null>(null);
   const [recommendation, setRecommendation] = useState<SizeRecommendationResult | null>(
@@ -98,6 +101,7 @@ export function FitGuideModal({
 
   const isConfirmMode = mode === "confirm" && typeof onConfirm === "function";
   const isNormalFit = fitType === "normal";
+  const isBottomWear = isBottomWearSizeChart(sizeChart);
 
   const alertTitle =
     fitNoteContent?.title?.trim() ||
@@ -143,9 +147,22 @@ export function FitGuideModal({
         ? weightVal
         : null;
 
+    const rawWaist = waistInput.trim() ? Number(waistInput) : null;
+    const waistInches =
+      rawWaist !== null && Number.isFinite(rawWaist) && rawWaist > 0
+        ? waistUnit === "cm"
+          ? Math.round((rawWaist / 2.54) * 10) / 10
+          : rawWaist
+        : null;
+    const safeWaistInches =
+      waistInches !== null && waistInches >= 20 && waistInches <= 60
+        ? waistInches
+        : null;
+
     const result = recommendProductSize({
       heightCm: cm,
       weightKg: safeWeight,
+      waistInches: safeWaistInches,
       fitPreference,
       fitType,
       availableVariants,
@@ -490,6 +507,53 @@ export function FitGuideModal({
                 </span>
               </div>
             </div>
+
+            {/* Waist (Optional - shown for Bottomwear / Sweatpants) */}
+            {isBottomWear && (
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-white/75">
+                    Waist <span className="text-white/40 font-normal">(Optional)</span>
+                  </label>
+                  <div className="inline-flex border border-white/25 rounded-sm overflow-hidden">
+                    {(["in", "cm"] as const).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => setWaistUnit(u)}
+                        className={cn(
+                          "px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer",
+                          waistUnit === u
+                            ? "bg-white text-black font-bold"
+                            : "bg-transparent text-white/60 hover:text-white"
+                        )}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="relative">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={waistUnit === "in" ? "20" : "50"}
+                    max={waistUnit === "in" ? "60" : "150"}
+                    step="0.5"
+                    value={waistInput}
+                    onChange={(e) => setWaistInput(e.target.value)}
+                    placeholder={waistUnit === "in" ? "e.g. 32" : "e.g. 81"}
+                    className="w-full h-11 bg-black border border-white/20 focus:border-white px-3.5 pr-12 text-sm font-medium text-white outline-none rounded-sm"
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono text-white/45 uppercase">
+                    {waistUnit}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-white/45">
+                  Height predicts bottom length; waist &amp; weight refine waist and thigh fit.
+                </p>
+              </div>
+            )}
 
             {/* Fit Preference (Optional) */}
             <div>

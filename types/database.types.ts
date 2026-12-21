@@ -12,6 +12,8 @@ export interface SizeGuideEntry {
   sleeves?: string | number;
   bust?: string | number;
   waist?: string | number;
+  bottom?: string | number;
+  thigh?: string | number;
   min_height_cm?: string | number;
   max_height_cm?: string | number;
   min_weight_kg?: string | number;

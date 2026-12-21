@@ -12,6 +12,8 @@ interface ImageUploadProps {
 export function ImageUpload({ value, onChange, productSlug }: ImageUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const optimizeImage = async (file: File): Promise<File> => {
     // If file is already under 2MB, don't re-compress
@@ -122,6 +124,58 @@ export function ImageUpload({ value, onChange, productSlug }: ImageUploadProps) 
     onChange(value.filter((_, i) => i !== idx));
   };
 
+  const moveImage = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= value.length ||
+      toIdx >= value.length
+    ) {
+      return;
+    }
+    const next = [...value];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onChange(next);
+  };
+
+  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, idx: number) => {
+    if (isUploading) return;
+    setDragIndex(idx);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(idx));
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>, idx: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (dragOverIndex !== idx) {
+      setDragOverIndex(idx);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>, dropIdx: number) => {
+    e.preventDefault();
+    const fallbackIdx = Number(e.dataTransfer.getData("text/plain"));
+    const fromIdx =
+      dragIndex !== null
+        ? dragIndex
+        : Number.isInteger(fallbackIdx)
+        ? fallbackIdx
+        : -1;
+    if (fromIdx >= 0 && fromIdx !== dropIdx) {
+      moveImage(fromIdx, dropIdx);
+    }
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
       {/* Drop Zone */}
@@ -184,65 +238,161 @@ export function ImageUpload({ value, onChange, productSlug }: ImageUploadProps) 
 
       {/* Preview Grid */}
       {value.length > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
-            gap: "12px",
-          }}
-        >
-          {value.map((url, i) => (
-            <div
-              key={url}
-              style={{
-                position: "relative",
-                aspectRatio: "3/4",
-                border: "2px solid #000",
-                background: "#f0f0f0",
-                overflow: "hidden",
-              }}
-            >
-              <Image src={url} alt={`Image ${i + 1}`} fill style={{ objectFit: "cover" }} />
-              {/* Position badge */}
-              <span
-                style={{
-                  position: "absolute",
-                  bottom: "6px",
-                  left: "6px",
-                  background: "#000",
-                  color: "#fff",
-                  fontSize: "0.7rem",
-                  fontWeight: 800,
-                  padding: "2px 7px",
-                }}
-              >
-                {i + 1}
-              </span>
-              {/* Remove button */}
-              <button
-                type="button"
-                onClick={() => removeImage(i)}
-                style={{
-                  position: "absolute",
-                  top: "6px",
-                  right: "6px",
-                  background: "#fff",
-                  border: "2px solid #000",
-                  color: "#000",
-                  width: "26px",
-                  height: "26px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  fontSize: "0.75rem",
-                  fontWeight: 900,
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          {value.length > 1 && (
+            <p style={{ margin: 0, fontSize: "0.75rem", fontWeight: 700, color: "#555" }}>
+              Drag &amp; drop images to reorder (Image 1 is the cover photo)
+            </p>
+          )}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+              gap: "12px",
+            }}
+          >
+            {value.map((url, i) => {
+              const isDragging = dragIndex === i;
+              const isDropTarget = dragOverIndex === i && dragIndex !== i;
+
+              return (
+                <div
+                  key={url}
+                  draggable={!isUploading}
+                  onDragStart={(e) => handleDragStart(e, i)}
+                  onDragOver={(e) => handleDragOver(e, i)}
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    if (dragIndex !== i) setDragOverIndex(i);
+                  }}
+                  onDrop={(e) => handleDrop(e, i)}
+                  onDragEnd={handleDragEnd}
+                  title="Drag to reorder image"
+                  style={{
+                    position: "relative",
+                    aspectRatio: "3/4",
+                    border: isDropTarget ? "2px dashed #000" : "2px solid #000",
+                    background: "#f0f0f0",
+                    overflow: "hidden",
+                    cursor: isUploading ? "default" : "grab",
+                    opacity: isDragging ? 0.45 : 1,
+                    transform: isDropTarget ? "scale(0.97)" : "scale(1)",
+                    boxShadow: isDropTarget ? "0 0 0 2px #000 inset" : "none",
+                    transition: "transform 0.12s ease, opacity 0.12s ease",
+                  }}
+                >
+                  <Image
+                    src={url}
+                    alt={`Image ${i + 1}`}
+                    fill
+                    draggable={false}
+                    style={{ objectFit: "cover", pointerEvents: "none" }}
+                  />
+                  {/* Position badge */}
+                  <span
+                    style={{
+                      position: "absolute",
+                      bottom: "6px",
+                      left: "6px",
+                      background: "#000",
+                      color: "#fff",
+                      fontSize: "0.68rem",
+                      fontWeight: 800,
+                      padding: "2px 7px",
+                      letterSpacing: "0.04em",
+                    }}
+                  >
+                    {i === 0 ? "1 · COVER" : i + 1}
+                  </span>
+
+                  {/* Quick move buttons (helpful on touch devices) */}
+                  {value.length > 1 && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        bottom: "6px",
+                        right: "6px",
+                        display: "flex",
+                        gap: "4px",
+                      }}
+                    >
+                      {i > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImage(i, i - 1)}
+                          title="Move left"
+                          aria-label={`Move image ${i + 1} left`}
+                          style={{
+                            background: "rgba(255,255,255,0.95)",
+                            border: "1px solid #000",
+                            color: "#000",
+                            width: "22px",
+                            height: "22px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            fontSize: "0.75rem",
+                            fontWeight: 900,
+                          }}
+                        >
+                          ←
+                        </button>
+                      )}
+                      {i < value.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImage(i, i + 1)}
+                          title="Move right"
+                          aria-label={`Move image ${i + 1} right`}
+                          style={{
+                            background: "rgba(255,255,255,0.95)",
+                            border: "1px solid #000",
+                            color: "#000",
+                            width: "22px",
+                            height: "22px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            cursor: "pointer",
+                            fontSize: "0.75rem",
+                            fontWeight: 900,
+                          }}
+                        >
+                          →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Remove button */}
+                  <button
+                    type="button"
+                    onClick={() => removeImage(i)}
+                    aria-label={`Remove image ${i + 1}`}
+                    style={{
+                      position: "absolute",
+                      top: "6px",
+                      right: "6px",
+                      background: "#fff",
+                      border: "2px solid #000",
+                      color: "#000",
+                      width: "26px",
+                      height: "26px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      fontSize: "0.75rem",
+                      fontWeight: 900,
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

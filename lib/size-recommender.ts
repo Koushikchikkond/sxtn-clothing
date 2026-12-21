@@ -1,6 +1,6 @@
 import type { SizeGuideEntry } from "@/types/database.types";
 import type { ProductFitNoteType } from "@/lib/product-status";
-import { compareSizes } from "@/lib/size-guide";
+import { compareSizes, getActiveMeasuresFromChart } from "@/lib/size-guide";
 
 export type SizeFitPreference = "fitted" | "regular" | "oversized";
 
@@ -72,17 +72,44 @@ function toFiniteNumber(val: string | number | undefined | null): number | null 
   return Number.isFinite(n) ? n : null;
 }
 
+/** Parses single numbers ("40", "32.5") or hyphen ranges ("30-32" -> 31) from size chart cells. */
+export function parseChartNumericValue(val: string | number | undefined | null): number | null {
+  const direct = toFiniteNumber(val);
+  if (direct !== null) return direct;
+  if (val === undefined || val === null) return null;
+  const match = String(val).trim().match(/^(\d+(?:\.\d+)?)\s*[-–/]\s*(\d+(?:\.\d+)?)$/);
+  if (!match) return null;
+  const low = Number(match[1]);
+  const high = Number(match[2]);
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return null;
+  return (low + high) / 2;
+}
+
+/** Returns true when the product's active size chart columns describe bottomwear (e.g. sweatpants). */
+export function isBottomWearSizeChart(sizeChart?: SizeGuideEntry[] | null): boolean {
+  const active = getActiveMeasuresFromChart(sizeChart);
+  if (active.length === 0) return false;
+  if (active.includes("bottom") || active.includes("thigh")) return true;
+  return (
+    active.includes("waist") &&
+    !active.includes("chest") &&
+    !active.includes("sleeves") &&
+    !active.includes("bust")
+  );
+}
+
 export interface SizeRecommendationResult {
   recommendedSize: string;
   isRecommendedInStock: boolean;
   closestInStockSize: string | null;
-  source: "custom" | "algorithm";
+  source: "custom" | "chart" | "algorithm";
   reason: string;
 }
 
 export function recommendProductSize(params: {
   heightCm: number;
   weightKg?: number | null;
+  waistInches?: number | null;
   fitPreference?: SizeFitPreference;
   fitType: ProductFitNoteType;
   availableVariants: Array<{ size: string; stock: number }>;
@@ -91,6 +118,7 @@ export function recommendProductSize(params: {
   const {
     heightCm,
     weightKg,
+    waistInches,
     fitPreference = "regular",
     fitType,
     availableVariants,
@@ -188,6 +216,84 @@ export function recommendProductSize(params: {
       source: "custom",
       reason: `Matched from ${parts.join(" · ")}`,
     };
+  }
+
+  // 1b. Column-aware prediction for bottomwear/sweatpants using active size_chart columns (bottom, thigh, waist, length)
+  const activeColumns = getActiveMeasuresFromChart(sizeChart);
+  if (isBottomWearSizeChart(sizeChart) && chartMap.size > 0) {
+    const heightIn = heightCm / 2.54;
+    const prefLengthOffset = fitPreference === "fitted" ? -0.4 : fitPreference === "oversized" ? 0.6 : 0;
+    const targetOutseamIn = heightIn * 0.58 + prefLengthOffset;
+
+    const hasExplicitWaist = Boolean(waistInches && Number.isFinite(waistInches) && waistInches > 18);
+    const hasWeight = Boolean(weightKg && Number.isFinite(weightKg) && weightKg > 20);
+    const prefWaistOffset = fitPreference === "fitted" ? -0.6 : fitPreference === "oversized" ? 1.0 : 0;
+    const estWaistIn = hasExplicitWaist
+      ? waistInches! + prefWaistOffset
+      : hasWeight
+      ? 29 + (weightKg! - 62) * 0.24 + prefWaistOffset
+      : 28.5 + (heightCm - 165) * 0.16 + prefWaistOffset;
+    const estThighIn = estWaistIn * 0.72 + (fitPreference === "oversized" ? 0.6 : 0);
+
+    const chartCandidates = sortedSizes
+      .map((sz) => {
+        const entry = chartMap.get(sz);
+        if (!entry) return null;
+
+        const bottomVal = parseChartNumericValue(entry.bottom);
+        const lengthVal = parseChartNumericValue(entry.length);
+        const waistVal = parseChartNumericValue(entry.waist);
+        const thighVal = parseChartNumericValue(entry.thigh);
+
+        let penalty = 0;
+        let usedCols = 0;
+
+        // Bottom / Length column match driven by customer height
+        const outseamCol = bottomVal ?? (activeColumns.includes("length") ? lengthVal : null);
+        if (outseamCol !== null) {
+          penalty += Math.abs(outseamCol - targetOutseamIn) * 1.15;
+          usedCols += 1;
+        }
+
+        // Waist column match driven by explicit waist or weight/height estimate
+        if (waistVal !== null) {
+          const waistWeight = hasExplicitWaist ? 1.5 : hasWeight ? 0.95 : 0.45;
+          penalty += Math.abs(waistVal - estWaistIn) * waistWeight;
+          usedCols += 1;
+        }
+
+        // Thigh column match driven by build estimate
+        if (thighVal !== null) {
+          const thighWeight = hasExplicitWaist || hasWeight ? 0.65 : 0.35;
+          penalty += Math.abs(thighVal - estThighIn) * thighWeight;
+          usedCols += 1;
+        }
+
+        if (usedCols === 0) return null;
+        if ((stockBySize.get(sz) ?? 0) <= 0) penalty += 1.8;
+
+        return { size: sz, penalty };
+      })
+      .filter((c): c is { size: string; penalty: number } => c !== null);
+
+    if (chartCandidates.length > 0) {
+      chartCandidates.sort((a, b) => a.penalty - b.penalty);
+      const winner = chartCandidates[0].size;
+      const inStock = (stockBySize.get(winner) ?? 0) > 0;
+      const parts = [`${Math.round(heightCm)} cm`];
+      if (hasExplicitWaist) parts.push(`${Math.round(waistInches! * 10) / 10}" waist`);
+      else if (hasWeight) parts.push(`${Math.round(weightKg!)} kg`);
+      const matchedCols = activeColumns.filter((c) => ["bottom", "thigh", "waist", "length"].includes(c));
+      if (matchedCols.length > 0) parts.push(`matched ${matchedCols.join("/")}`);
+
+      return {
+        recommendedSize: winner,
+        isRecommendedInStock: inStock,
+        closestInStockSize: findClosestInStock(winner),
+        source: "chart",
+        reason: `Calculated for ${parts.join(" · ")}`,
+      };
+    }
   }
 
   // 2. Built-in default smart algorithm

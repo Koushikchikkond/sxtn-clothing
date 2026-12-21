@@ -7,6 +7,8 @@ export const SIZE_MEASURES = [
   { key: "sleeves", label: "Sleeves", placeholder: "e.g. 9" },
   { key: "bust", label: "Bust", placeholder: "e.g. 38" },
   { key: "waist", label: "Waist", placeholder: "e.g. 32" },
+  { key: "bottom", label: "Bottom", placeholder: "e.g. 40" },
+  { key: "thigh", label: "Thigh", placeholder: "e.g. 24" },
 ] as const;
 
 export type SizeMeasureKey = (typeof SIZE_MEASURES)[number]["key"];

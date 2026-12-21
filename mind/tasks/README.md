@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-21-bottom-thigh-size-prediction-and-image-dnd|2026-12-21 Bottom & Thigh Size Columns, Column-Aware Size Prediction, and Drag-and-Drop Image Reordering]]
 - [[2026-12-16-fix-popup-next-button-alignment|2026-12-16 Fix Popup Next Button Alignment in FitGuideModal]]
 - [[2026-12-16-size-finder-fit-note-wizard|2026-12-16 Interactive 3-Step Fit Note & Height/Weight Size Recommender Popup]]
 - [[2026-12-16-admin-mail-panel|2026-12-16 Admin Mail Center (Customer Dropdown, Manual Email, Message & Screenshot Attachments via Resend)]]
