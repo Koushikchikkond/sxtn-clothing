@@ -3,20 +3,26 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Script from "next/script";
-import { META_PIXEL_ID, trackMetaPageView } from "@/lib/meta-pixel";
+import {
+  META_PIXEL_ID,
+  ensureMetaPixelInitialized,
+  trackMetaPageView,
+} from "@/lib/meta-pixel";
 
 export function MetaPixel() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isFirstRoute = useRef(true);
+  const lastTrackedUrlRef = useRef<string | null>(null);
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   useEffect(() => {
     if (!META_PIXEL_ID || isAdminRoute) return;
-    if (isFirstRoute.current) {
-      isFirstRoute.current = false;
-      return;
-    }
+    const query = searchParams?.toString() || "";
+    const currentUrl = query ? `${pathname}?${query}` : pathname || "/";
+    if (lastTrackedUrlRef.current === currentUrl) return;
+    lastTrackedUrlRef.current = currentUrl;
+
+    ensureMetaPixelInitialized();
     trackMetaPageView();
   }, [pathname, searchParams, isAdminRoute]);
 
@@ -25,22 +31,9 @@ export function MetaPixel() {
   return (
     <>
       <Script
-        id="meta-pixel-base"
+        id="meta-pixel-sdk"
+        src="https://connect.facebook.net/en_US/fbevents.js"
         strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: `
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${META_PIXEL_ID}');
-            fbq('track', 'PageView');
-          `,
-        }}
       />
       <noscript>
         {/* eslint-disable-next-line @next/next/no-img-element */}

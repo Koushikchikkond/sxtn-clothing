@@ -49,19 +49,19 @@ export default function RootLayout({
       <body className="antialiased">
         <SmoothScrolling>
           <Providers>
-          <div className="flex min-h-screen flex-col">
-            <Header />
-            <main className="flex-1">{children}</main>
-            <Footer />
-          </div>
-          <CartDrawer />
-          <Suspense fallback={null}>
-            <NavigationLoader />
-          </Suspense>
-          <Suspense fallback={null}>
-            <MetaPixel />
-          </Suspense>
-        </Providers>
+            <Suspense fallback={null}>
+              <MetaPixel />
+            </Suspense>
+            <div className="flex min-h-screen flex-col">
+              <Header />
+              <main className="flex-1">{children}</main>
+              <Footer />
+            </div>
+            <CartDrawer />
+            <Suspense fallback={null}>
+              <NavigationLoader />
+            </Suspense>
+          </Providers>
         </SmoothScrolling>
       </body>
     </html>

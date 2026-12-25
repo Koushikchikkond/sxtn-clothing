@@ -26,9 +26,9 @@ tags:
 - [x] Run `tsc --noEmit` and `next build`, update task notes
 
 ## Changes Made
-- `lib/meta-pixel.ts` — Read Pixel ID strictly from `NEXT_PUBLIC_META_PIXEL_ID` (no hardcoded ID fallback), plus typed `window.fbq` helpers and Standard Event emitters (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase` with `eventID` and `sessionStorage` dedup key).
-- `components/analytics/meta-pixel.tsx` — Added Meta Pixel base loader (`connect.facebook.net/en_US/fbevents.js` via `next/script` + `<noscript>` fallback) and SPA route `PageView` tracker (automatically skipped when `NEXT_PUBLIC_META_PIXEL_ID` is unset or on `/admin` routes).
-- `app/layout.tsx` — Mounted `<MetaPixel />` wrapped in `<Suspense fallback={null}>`.
+- `lib/meta-pixel.ts` — Read Pixel ID strictly from `NEXT_PUBLIC_META_PIXEL_ID` (no hardcoded ID fallback), add `ensureMetaPixelInitialized()` stub/init guard so child events (`ViewContent`, `AddToCart`, etc.) never miss `init` or drop on initial SSR product loads, plus typed `window.fbq` Standard Event helpers (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase` with `eventID` and `sessionStorage` dedup key).
+- `components/analytics/meta-pixel.tsx` — Added Meta Pixel SDK loader (`connect.facebook.net/en_US/fbevents.js` via `next/script` + `<noscript>` fallback) and deduped `PageView` tracker (automatically skipped when `NEXT_PUBLIC_META_PIXEL_ID` is unset or on `/admin` routes).
+- `app/layout.tsx` — Mounted `<MetaPixel />` before `{children}` inside `<Suspense fallback={null}>`.
 - `components/storefront/product-details.tsx` — Wired `ViewContent` on product view and `AddToCart` when items are added to bag.
 - `app/(storefront)/checkout/page.tsx` — Wired `InitiateCheckout` on checkout load (when cart has items) and `Purchase` upon verified Razorpay payment completion.
 - `app/(storefront)/order-success/page.tsx` — Added deduped fallback check so `Purchase` fires once if the checkout tab hadn't flushed `fbq` prior to navigation.

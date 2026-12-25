@@ -23,7 +23,41 @@ declare global {
   interface Window {
     fbq?: FbqFunction;
     _fbq?: FbqFunction;
+    __sxtnMetaPixelInited?: boolean;
   }
+}
+
+export function ensureMetaPixelInitialized(): boolean {
+  if (!META_PIXEL_ID || typeof window === "undefined") {
+    return false;
+  }
+
+  if (window.location?.pathname?.startsWith("/admin")) {
+    return false;
+  }
+
+  if (typeof window.fbq !== "function") {
+    const fbqStub = function (...args: unknown[]) {
+      if (fbqStub.callMethod) {
+        fbqStub.callMethod.apply(fbqStub, args);
+      } else {
+        fbqStub.queue?.push(args);
+      }
+    } as FbqFunction;
+    fbqStub.push = fbqStub;
+    fbqStub.loaded = true;
+    fbqStub.version = "2.0";
+    fbqStub.queue = [];
+    window.fbq = fbqStub;
+    if (!window._fbq) window._fbq = fbqStub;
+  }
+
+  if (!window.__sxtnMetaPixelInited) {
+    window.__sxtnMetaPixelInited = true;
+    window.fbq("init", META_PIXEL_ID);
+  }
+
+  return true;
 }
 
 export function trackMetaEvent(
@@ -31,11 +65,7 @@ export function trackMetaEvent(
   params?: Record<string, unknown>,
   eventId?: string
 ): boolean {
-  if (
-    !META_PIXEL_ID ||
-    typeof window === "undefined" ||
-    typeof window.fbq !== "function"
-  ) {
+  if (!ensureMetaPixelInitialized() || typeof window.fbq !== "function") {
     return false;
   }
 
