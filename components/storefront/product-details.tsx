@@ -11,6 +11,7 @@ import { flyProductToBasket } from "@/lib/cart-flight";
 import { getProductFitNote, isSizeFinderEnabled, isUpcomingProduct } from "@/lib/product-status";
 import type { ProductFitNoteContent } from "@/lib/fit-notes";
 import { SIZE_MEASURES, compareSizes, getActiveMeasuresFromChart, sortSizes } from "@/lib/size-guide";
+import { trackMetaAddToCart, trackMetaViewContent } from "@/lib/meta-pixel";
 import { Info } from "lucide-react";
 
 interface ProductDetailsProps {
@@ -86,6 +87,16 @@ export function ProductDetails({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Meta Pixel Standard Event: ViewContent
+  useEffect(() => {
+    trackMetaViewContent({
+      contentId: product.id,
+      contentName: product.name,
+      value: product.price,
+      currency: "INR",
+    });
+  }, [product.id, product.name, product.price]);
 
   // Extract unique sizes in canonical order (XS -> S -> M -> L -> XL...)
   const sizes = sortSizes(variants.map((v) => v.size));
@@ -212,6 +223,13 @@ export function ProductDetails({
             stock: availableStock,
           });
         }
+        trackMetaAddToCart({
+          contentId: product.id,
+          contentName: product.name,
+          value: (effectiveVariant.price_override ?? product.price) * effectiveQty,
+          numItems: effectiveQty,
+          currency: "INR",
+        });
         setAdded(true);
         setTimeout(() => setAdded(false), 2000);
       },

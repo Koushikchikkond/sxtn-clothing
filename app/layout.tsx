@@ -5,6 +5,7 @@ import { Header } from "@/components/storefront/header";
 import { Footer } from "@/components/storefront/footer";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
 import { NavigationLoader } from "@/components/navigation-loader";
+import { MetaPixel } from "@/components/analytics/meta-pixel";
 import { Providers } from "./providers";
 import { SmoothScrolling } from "./smooth-scrolling";
 
@@ -56,6 +57,9 @@ export default function RootLayout({
           <CartDrawer />
           <Suspense fallback={null}>
             <NavigationLoader />
+          </Suspense>
+          <Suspense fallback={null}>
+            <MetaPixel />
           </Suspense>
         </Providers>
         </SmoothScrolling>

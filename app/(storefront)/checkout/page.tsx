@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Script from "next/script";
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { INDIAN_STATES, getCitiesForState } from "@/lib/data/india-locations";
 import { calculateOrderPricing } from "@/lib/pricing";
+import { trackMetaInitiateCheckout, trackMetaPurchase } from "@/lib/meta-pixel";
 import { cn } from "@/lib/utils";
 import { isValidEmailFormat, suggestEmailCorrection } from "@/lib/email-validator";
 import {
@@ -59,6 +60,19 @@ export default function CheckoutPage() {
     isFreeShipping,
     amountNeededForFreeShipping,
   } = calculateOrderPricing(subtotal);
+
+  // Meta Pixel Standard Event: InitiateCheckout (fires once per checkout visit)
+  const trackedCheckoutRef = useRef(false);
+  useEffect(() => {
+    if (trackedCheckoutRef.current || items.length === 0) return;
+    trackedCheckoutRef.current = true;
+    trackMetaInitiateCheckout({
+      contentIds: items.map((i) => i.productId),
+      value: total,
+      numItems: items.reduce((sum, i) => sum + i.quantity, 0),
+      currency: "INR",
+    });
+  }, [items, total]);
 
   // Authentication & saved addresses state
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -545,6 +559,16 @@ export default function CheckoutPage() {
           const verifyData = await verifyRes.json().catch(() => ({}));
 
           if (verifyRes.ok && verifyData.success) {
+            trackMetaPurchase({
+              orderId:
+                verifyData.orderId ||
+                response.razorpay_order_id ||
+                response.razorpay_payment_id,
+              contentIds: items.map((i) => i.productId),
+              value: total,
+              numItems: items.reduce((sum, i) => sum + i.quantity, 0),
+              currency: "INR",
+            });
             clearCart();
             router.push("/order-success");
           } else {

@@ -1,7 +1,35 @@
+"use client";
+
+import { useEffect } from "react";
 import Link from "next/link";
 import { CheckCircle, ArrowRight } from "lucide-react";
+import {
+  LAST_PURCHASE_STORAGE_KEY,
+  trackMetaPurchase,
+  type MetaPurchasePayload,
+} from "@/lib/meta-pixel";
 
 export default function OrderSuccessPage() {
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(LAST_PURCHASE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as MetaPurchasePayload & { sent?: boolean };
+      sessionStorage.removeItem(LAST_PURCHASE_STORAGE_KEY);
+      if (!parsed.sent && parsed.orderId) {
+        trackMetaPurchase({
+          orderId: parsed.orderId,
+          contentIds: parsed.contentIds,
+          value: parsed.value,
+          numItems: parsed.numItems,
+          currency: parsed.currency || "INR",
+        });
+      }
+    } catch {
+      // Ignore storage parsing errors
+    }
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 text-center">
       <div className="w-20 h-20 rounded-full border border-green-500/30 flex items-center justify-center mb-8">
