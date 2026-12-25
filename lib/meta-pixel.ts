@@ -1,8 +1,6 @@
-export const META_PIXEL_ID =
-  (process.env.NEXT_PUBLIC_META_PIXEL_ID || "1497861352551999").replace(
-    /[^0-9]/g,
-    ""
-  ) || "1497861352551999";
+export const META_PIXEL_ID = (
+  process.env.NEXT_PUBLIC_META_PIXEL_ID || ""
+).replace(/[^0-9]/g, "");
 
 export const LAST_PURCHASE_STORAGE_KEY = "sxtn_meta_last_purchase";
 
@@ -33,7 +31,11 @@ export function trackMetaEvent(
   params?: Record<string, unknown>,
   eventId?: string
 ): boolean {
-  if (typeof window === "undefined" || typeof window.fbq !== "function") {
+  if (
+    !META_PIXEL_ID ||
+    typeof window === "undefined" ||
+    typeof window.fbq !== "function"
+  ) {
     return false;
   }
 

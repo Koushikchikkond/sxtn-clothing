@@ -26,8 +26,8 @@ tags:
 - [x] Run `tsc --noEmit` and `next build`, update task notes
 
 ## Changes Made
-- `lib/meta-pixel.ts` — Added Dataset/Pixel ID (`1497861352551999` / `NEXT_PUBLIC_META_PIXEL_ID`), typed `window.fbq` helpers, and Standard Event emitters (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase` with `eventID` and `sessionStorage` dedup key).
-- `components/analytics/meta-pixel.tsx` — Added Meta Pixel base loader (`connect.facebook.net/en_US/fbevents.js` via `next/script` + `<noscript>` fallback) and SPA route `PageView` tracker (automatically skipped on `/admin` routes).
+- `lib/meta-pixel.ts` — Read Pixel ID strictly from `NEXT_PUBLIC_META_PIXEL_ID` (no hardcoded ID fallback), plus typed `window.fbq` helpers and Standard Event emitters (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase` with `eventID` and `sessionStorage` dedup key).
+- `components/analytics/meta-pixel.tsx` — Added Meta Pixel base loader (`connect.facebook.net/en_US/fbevents.js` via `next/script` + `<noscript>` fallback) and SPA route `PageView` tracker (automatically skipped when `NEXT_PUBLIC_META_PIXEL_ID` is unset or on `/admin` routes).
 - `app/layout.tsx` — Mounted `<MetaPixel />` wrapped in `<Suspense fallback={null}>`.
 - `components/storefront/product-details.tsx` — Wired `ViewContent` on product view and `AddToCart` when items are added to bag.
 - `app/(storefront)/checkout/page.tsx` — Wired `InitiateCheckout` on checkout load (when cart has items) and `Purchase` upon verified Razorpay payment completion.

@@ -12,7 +12,7 @@ export function MetaPixel() {
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (!META_PIXEL_ID || isAdminRoute) return;
     if (isFirstRoute.current) {
       isFirstRoute.current = false;
       return;
@@ -20,7 +20,7 @@ export function MetaPixel() {
     trackMetaPageView();
   }, [pathname, searchParams, isAdminRoute]);
 
-  if (isAdminRoute) return null;
+  if (!META_PIXEL_ID || isAdminRoute) return null;
 
   return (
     <>
