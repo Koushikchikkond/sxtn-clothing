@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Minus, Plus, Trash2, ArrowRight, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useCartStore } from "@/lib/stores/cart.store";
 import { calculateOrderPricing } from "@/lib/pricing";
-import { playCartAddSound } from "@/lib/cart-sound";
+import { playCartAddSound, playCartRemoveSound } from "@/lib/cart-sound";
 import { cn } from "@/lib/utils";
 
 interface ItemValidation {
@@ -69,6 +69,7 @@ export function CartDrawer() {
   );
 
   const handleRemoveUnavailable = () => {
+    playCartRemoveSound();
     items.forEach((item) => {
       if (validationMap[item.variantId] && validationMap[item.variantId].status !== "available") {
         removeItem(item.variantId);
@@ -261,7 +262,10 @@ export function CartDrawer() {
                               <div className="flex flex-col">
                                 <div className="flex items-center border border-white/20">
                                   <button
-                                    onClick={() => updateQty(item.variantId, item.quantity - 1)}
+                                    onClick={() => {
+                                      playCartRemoveSound();
+                                      updateQty(item.variantId, item.quantity - 1);
+                                    }}
                                     className="h-7 w-7 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/5 transition-colors"
                                     aria-label="Decrease"
                                   >
@@ -297,7 +301,10 @@ export function CartDrawer() {
                                 INR {(item.price * item.quantity).toLocaleString("en-IN")}
                               </span>
                               <button
-                                onClick={() => removeItem(item.variantId)}
+                                onClick={() => {
+                                  playCartRemoveSound();
+                                  removeItem(item.variantId);
+                                }}
                                 className="p-1 text-white/40 hover:text-red-400 transition-colors"
                                 aria-label="Remove item"
                                 title="Remove item"

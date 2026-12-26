@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useCartStore } from "@/lib/stores/cart.store";
 import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, AlertTriangle } from "lucide-react";
 import { calculateOrderPricing } from "@/lib/pricing";
-import { playCartAddSound } from "@/lib/cart-sound";
+import { playCartAddSound, playCartRemoveSound } from "@/lib/cart-sound";
 import { cn } from "@/lib/utils";
 
 interface ItemValidation {
@@ -63,6 +63,7 @@ export default function CartPage() {
   );
 
   const handleRemoveUnavailable = () => {
+    playCartRemoveSound();
     items.forEach((item) => {
       if (validationMap[item.variantId] && validationMap[item.variantId].status !== "available") {
         removeItem(item.variantId);
@@ -169,7 +170,10 @@ export default function CartPage() {
                       <div className="flex flex-col">
                         <div className="flex items-center border border-white/20">
                           <button
-                            onClick={() => updateQty(item.variantId, item.quantity - 1)}
+                            onClick={() => {
+                              playCartRemoveSound();
+                              updateQty(item.variantId, item.quantity - 1);
+                            }}
                             className="h-8 w-8 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/5 transition-colors"
                             aria-label="Decrease quantity"
                           >
@@ -201,7 +205,10 @@ export default function CartPage() {
                     )}
 
                     <button
-                      onClick={() => removeItem(item.variantId)}
+                      onClick={() => {
+                        playCartRemoveSound();
+                        removeItem(item.variantId);
+                      }}
                       className="p-2 text-white/30 hover:text-red-400 transition-colors"
                       aria-label="Remove item"
                     >
