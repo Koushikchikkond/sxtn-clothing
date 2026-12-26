@@ -8,6 +8,7 @@ import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { NotifyMeModal } from "@/components/storefront/notify-me-modal";
 import { FitGuideModal } from "@/components/storefront/fit-guide-modal";
 import { flyProductToBasket } from "@/lib/cart-flight";
+import { playCartAddSound, unlockCartSound } from "@/lib/cart-sound";
 import { getProductFitNote, isSizeFinderEnabled, isUpcomingProduct } from "@/lib/product-status";
 import type { ProductFitNoteContent } from "@/lib/fit-notes";
 import { SIZE_MEASURES, compareSizes, getActiveMeasuresFromChart, sortSizes } from "@/lib/size-guide";
@@ -202,6 +203,7 @@ export function ProductDetails({
       return;
     }
     const effectiveQty = Math.min(qty, canAdd);
+    unlockCartSound();
     const addItem = useCartStore.getState().addItem;
     const itemImage = images[activeImageIndex]?.url || images[0]?.url || "";
 
@@ -210,6 +212,7 @@ export function ProductDetails({
       startElement: addToBagBtnRef.current,
       imageUrl: itemImage,
       onImpact: () => {
+        playCartAddSound();
         for (let i = 0; i < effectiveQty; i++) {
           addItem({
             variantId: effectiveVariant.id,

@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-26-add-to-cart-sound-effect|2026-12-26 Play Custom MP3 Sound Effect on Every Cart Add]]
 - [[2026-12-25-meta-pixel-standard-events|2026-12-25 Install Meta Pixel (Dataset 1497861352551999) and Standard Conversion Events]]
 - [[2026-12-21-bottom-thigh-size-prediction-and-image-dnd|2026-12-21 Bottom & Thigh Size Columns, Column-Aware Size Prediction, and Drag-and-Drop Image Reordering]]
 - [[2026-12-16-fix-popup-next-button-alignment|2026-12-16 Fix Popup Next Button Alignment in FitGuideModal]]

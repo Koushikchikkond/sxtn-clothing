@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Minus, Plus, Trash2, ArrowRight, ShoppingBag, AlertTriangle } from "lucide-react";
 import { useCartStore } from "@/lib/stores/cart.store";
 import { calculateOrderPricing } from "@/lib/pricing";
+import { playCartAddSound } from "@/lib/cart-sound";
 import { cn } from "@/lib/utils";
 
 interface ItemValidation {
@@ -270,7 +271,12 @@ export function CartDrawer() {
                                     {item.quantity}
                                   </span>
                                   <button
-                                    onClick={() => updateQty(item.variantId, item.quantity + 1)}
+                                    onClick={() => {
+                                      if (!(item.stock > 0 && item.quantity >= item.stock)) {
+                                        playCartAddSound();
+                                      }
+                                      updateQty(item.variantId, item.quantity + 1);
+                                    }}
                                     disabled={item.stock > 0 && item.quantity >= item.stock}
                                     className="h-7 w-7 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/5 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                                     aria-label="Increase"
