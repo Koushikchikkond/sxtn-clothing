@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-26-remove-cart-delete-sound|2026-12-26 Remove Cart Item Removal Sound Effect]]
 - [[2026-12-26-remove-from-cart-sound-effect|2026-12-26 Play Custom MP3 Sound Effect on Cart Item Remove & Decrement]]
 - [[2026-12-26-add-to-cart-sound-effect|2026-12-26 Play Custom MP3 Sound Effect on Every Cart Add]]
 - [[2026-12-25-meta-pixel-standard-events|2026-12-25 Install Meta Pixel (Dataset 1497861352551999) and Standard Conversion Events]]

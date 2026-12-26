@@ -1,34 +1,11 @@
-type CartSoundKind = "add" | "remove";
-
-const CART_SOUND_URLS: Record<CartSoundKind, string> = {
-  add: "/sounds/add-to-cart.mp3",
-  remove: "/sounds/remove-from-cart.mp3",
-};
-
-interface SoundChannelState {
-  decodedBuffer: AudioBuffer | null;
-  bufferLoadPromise: Promise<AudioBuffer | null> | null;
-  fallbackAudio: HTMLAudioElement | null;
-  isPrimingFallback: boolean;
-}
-
-const channels: Record<CartSoundKind, SoundChannelState> = {
-  add: {
-    decodedBuffer: null,
-    bufferLoadPromise: null,
-    fallbackAudio: null,
-    isPrimingFallback: false,
-  },
-  remove: {
-    decodedBuffer: null,
-    bufferLoadPromise: null,
-    fallbackAudio: null,
-    isPrimingFallback: false,
-  },
-};
+const CART_SOUND_URL = "/sounds/add-to-cart.mp3";
 
 let audioCtx: AudioContext | null = null;
+let decodedBuffer: AudioBuffer | null = null;
+let bufferLoadPromise: Promise<AudioBuffer | null> | null = null;
+let fallbackAudio: HTMLAudioElement | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
+let isPrimingFallback = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -43,67 +20,62 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-function preloadAudioBuffer(
-  kind: CartSoundKind,
-  ctx: AudioContext
-): Promise<AudioBuffer | null> {
-  const ch = channels[kind];
-  if (ch.decodedBuffer) return Promise.resolve(ch.decodedBuffer);
-  if (ch.bufferLoadPromise) return ch.bufferLoadPromise;
+function preloadAudioBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (decodedBuffer) return Promise.resolve(decodedBuffer);
+  if (bufferLoadPromise) return bufferLoadPromise;
 
-  ch.bufferLoadPromise = fetch(CART_SOUND_URLS[kind])
+  bufferLoadPromise = fetch(CART_SOUND_URL)
     .then((res) => (res.ok ? res.arrayBuffer() : null))
     .then((buf) => (buf ? ctx.decodeAudioData(buf) : null))
     .then((decoded) => {
-      ch.decodedBuffer = decoded;
+      decodedBuffer = decoded;
       return decoded;
     })
     .catch(() => null);
 
-  return ch.bufferLoadPromise;
+  return bufferLoadPromise;
 }
 
 /**
  * Call synchronously inside a click/tap handler before async animations
  * so delayed `onImpact` playback is allowed by iOS Safari / mobile Chrome.
  */
-export function unlockCartSound(kind: CartSoundKind = "add"): void {
+export function unlockCartSound(): void {
   if (typeof window === "undefined") return;
 
   try {
-    const ch = channels[kind];
     const ctx = getAudioContext();
     if (ctx) {
       if (ctx.state === "suspended") {
         void ctx.resume();
       }
-      void preloadAudioBuffer(kind, ctx);
+      void preloadAudioBuffer(ctx);
     }
 
-    if (!ch.fallbackAudio && typeof Audio !== "undefined") {
-      ch.fallbackAudio = new Audio(CART_SOUND_URLS[kind]);
-      ch.fallbackAudio.preload = "auto";
+    if (!fallbackAudio && typeof Audio !== "undefined") {
+      fallbackAudio = new Audio(CART_SOUND_URL);
+      fallbackAudio.preload = "auto";
     }
-    if (ch.fallbackAudio && ch.fallbackAudio.paused) {
-      ch.isPrimingFallback = true;
-      ch.fallbackAudio.muted = true;
-      const playPromise = ch.fallbackAudio.play();
+    if (fallbackAudio && fallbackAudio.paused) {
+      isPrimingFallback = true;
+      fallbackAudio.muted = true;
+      const playPromise = fallbackAudio.play();
       if (playPromise && typeof playPromise.then === "function") {
         playPromise
           .then(() => {
-            if (!ch.fallbackAudio || !ch.isPrimingFallback) return;
-            ch.isPrimingFallback = false;
-            ch.fallbackAudio.pause();
-            ch.fallbackAudio.currentTime = 0;
-            ch.fallbackAudio.muted = false;
+            if (!fallbackAudio || !isPrimingFallback) return;
+            isPrimingFallback = false;
+            fallbackAudio.pause();
+            fallbackAudio.currentTime = 0;
+            fallbackAudio.muted = false;
           })
           .catch(() => {
-            ch.isPrimingFallback = false;
-            if (ch.fallbackAudio) ch.fallbackAudio.muted = false;
+            isPrimingFallback = false;
+            if (fallbackAudio) fallbackAudio.muted = false;
           });
       } else {
-        ch.isPrimingFallback = false;
-        ch.fallbackAudio.muted = false;
+        isPrimingFallback = false;
+        fallbackAudio.muted = false;
       }
     }
   } catch {
@@ -111,26 +83,17 @@ export function unlockCartSound(kind: CartSoundKind = "add"): void {
   }
 }
 
-function playCartSound(kind: CartSoundKind): void {
+export function playCartAddSound(): void {
   if (typeof window === "undefined") return;
 
   try {
-    const ch = channels[kind];
-    const otherKind: CartSoundKind = kind === "add" ? "remove" : "add";
-    const otherFallback = channels[otherKind].fallbackAudio;
-    if (otherFallback && !otherFallback.paused) {
-      otherFallback.pause();
-      otherFallback.currentTime = 0;
-    }
-
-    ch.isPrimingFallback = false;
+    isPrimingFallback = false;
     const ctx = getAudioContext();
-
     if (ctx) {
       if (ctx.state === "suspended") {
         void ctx.resume();
       }
-      if (ch.decodedBuffer) {
+      if (decodedBuffer) {
         if (activeSource) {
           try {
             activeSource.stop();
@@ -140,7 +103,7 @@ function playCartSound(kind: CartSoundKind): void {
         }
         const source = ctx.createBufferSource();
         const gain = ctx.createGain();
-        source.buffer = ch.decodedBuffer;
+        source.buffer = decodedBuffer;
         gain.gain.value = 0.85;
         source.connect(gain);
         gain.connect(ctx.destination);
@@ -151,14 +114,14 @@ function playCartSound(kind: CartSoundKind): void {
         source.start(0);
         return;
       }
-      void preloadAudioBuffer(kind, ctx);
+      void preloadAudioBuffer(ctx);
     }
 
     const audio =
-      ch.fallbackAudio ??
-      (typeof Audio !== "undefined" ? new Audio(CART_SOUND_URLS[kind]) : null);
+      fallbackAudio ??
+      (typeof Audio !== "undefined" ? new Audio(CART_SOUND_URL) : null);
     if (!audio) return;
-    ch.fallbackAudio = audio;
+    fallbackAudio = audio;
     audio.muted = false;
     audio.volume = 0.85;
     audio.currentTime = 0;
@@ -168,12 +131,4 @@ function playCartSound(kind: CartSoundKind): void {
   } catch {
     // Never break cart flow
   }
-}
-
-export function playCartAddSound(): void {
-  playCartSound("add");
-}
-
-export function playCartRemoveSound(): void {
-  playCartSound("remove");
 }
