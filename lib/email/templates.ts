@@ -818,3 +818,138 @@ export function getCustomAdminMailHtml(params: {
 </body>
 </html>`;
 }
+
+/**
+ * 8. Brand Owner New Confirmed Order Notification ("Boss, you have a new order!")
+ */
+export function getOwnerNewOrderHtml(params: {
+  orderId: string;
+  total: number;
+  subtotal: number;
+  shippingFee: number;
+  items: EmailOrderItem[];
+  address: EmailAddress & { email?: string | null };
+  customerEmail?: string | null;
+  paymentId?: string;
+}): string {
+  const { orderId, total, subtotal, shippingFee, items, address, customerEmail, paymentId } = params;
+  const shortId = orderId.slice(0, 8).toUpperCase();
+  const customerName = escapeHtml(address?.fullName || address?.full_name || "Customer");
+  const phone = escapeHtml(address?.phone || "Not provided");
+  const secondaryPhone = address?.secondaryPhone || address?.secondary_phone;
+  const resolvedEmail = escapeHtml(address?.email || customerEmail || "Not provided");
+  const line1 = escapeHtml(address?.line1 || "");
+  const line2 = address?.line2 ? escapeHtml(address.line2) : "";
+  const cityStatePin = escapeHtml(
+    [address?.city, address?.state].filter(Boolean).join(", ") +
+      (address?.pincode ? ` - ${address.pincode}` : "")
+  );
+
+  const itemsHtml = items
+    .map((item) => {
+      const meta = [
+        item.size ? `Size: ${escapeHtml(item.size)}` : null,
+        item.color ? `Color: ${escapeHtml(item.color)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `
+      <tr>
+        <td style="font-weight: 600; color: #ffffff; padding: 10px 8px 10px 0; border-bottom: 1px solid #1a1a1a;">
+          ${escapeHtml(item.name)}
+          ${meta ? `<span style="font-size: 11px; color: #999999; display: block; margin-top: 2px;">${meta}</span>` : ""}
+        </td>
+        <td style="text-align: center; color: #cccccc; padding: 10px 8px; border-bottom: 1px solid #1a1a1a;">${item.quantity}</td>
+        <td style="text-align: right; font-weight: 600; color: #ffffff; padding: 10px 0 10px 8px; border-bottom: 1px solid #1a1a1a;">
+          ₹${(item.price * item.quantity).toLocaleString("en-IN")}
+        </td>
+      </tr>
+    `;
+    })
+    .join("");
+
+  const content = `
+    <h2 class="heading" style="color: #4ade80;">Boss, you have a new order!</h2>
+    <p class="lead">
+      A new confirmed &amp; paid order has just been placed on <strong>${BRAND_NAME}</strong> by <strong>${customerName}</strong>.
+    </p>
+
+    <div style="background: #141414; border: 1px solid #222222; padding: 14px 18px; margin-bottom: 20px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td>
+            <div class="label">Order Reference</div>
+            <div class="value">#${shortId}</div>
+          </td>
+          <td style="text-align: right;">
+            <div class="label">Total Paid</div>
+            <div class="value" style="color: #4ade80;">₹${total.toLocaleString("en-IN")}</div>
+          </td>
+        </tr>
+        ${
+          paymentId
+            ? `
+        <tr>
+          <td colspan="2" style="padding-top: 10px;">
+            <div class="label">Razorpay Payment ID</div>
+            <div class="value" style="font-size: 11px; color: #aaaaaa;">${escapeHtml(paymentId)}</div>
+          </td>
+        </tr>
+        `
+            : ""
+        }
+      </table>
+    </div>
+
+    <div style="background: #141414; border: 1px solid #222222; padding: 16px 18px; margin-bottom: 22px;">
+      <div class="label" style="margin-bottom: 8px; color: #999999;">Customer Details</div>
+      <div style="font-size: 13px; color: #e5e5e5; line-height: 1.7;">
+        <strong>Name:</strong> ${customerName}<br />
+        <strong>Phone:</strong> ${phone}${secondaryPhone ? ` / Alt: ${escapeHtml(secondaryPhone)}` : ""}<br />
+        <strong>Email:</strong> ${resolvedEmail}<br />
+        <strong>Address:</strong> ${line1}${line2 ? `, ${line2}` : ""}${cityStatePin ? `, ${cityStatePin}` : ""}
+      </div>
+    </div>
+
+    <h3 style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: #ffffff; margin: 0 0 10px 0;">
+      Ordered Products
+    </h3>
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th style="text-align: center;">Qty</th>
+          <th style="text-align: right;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itemsHtml}
+      </tbody>
+    </table>
+
+    <div style="border-top: 1px solid #1f1f1f; padding-top: 12px; margin-bottom: 24px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="font-size: 13px; color: #888888; padding: 3px 0;">Subtotal</td>
+          <td style="font-size: 13px; color: #cccccc; text-align: right;">₹${subtotal.toLocaleString("en-IN")}</td>
+        </tr>
+        <tr>
+          <td style="font-size: 13px; color: #888888; padding: 3px 0;">Shipping</td>
+          <td style="font-size: 13px; color: #cccccc; text-align: right;">${shippingFee === 0 ? "FREE" : `₹${shippingFee.toLocaleString("en-IN")}`}</td>
+        </tr>
+        <tr>
+          <td style="font-size: 15px; font-weight: 800; color: #ffffff; padding-top: 8px; border-top: 1px solid #1f1f1f;">Total Paid</td>
+          <td style="font-size: 16px; font-weight: 800; color: #4ade80; text-align: right; padding-top: 8px; border-top: 1px solid #1f1f1f;">₹${total.toLocaleString("en-IN")}</td>
+        </tr>
+      </table>
+    </div>
+
+    <div style="text-align: center;">
+      <a href="${SITE_URL}/admin/orders/${escapeHtml(orderId)}" style="display: inline-block; background: #ffffff; color: #000000; padding: 12px 24px; text-decoration: none; font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;">
+        View Order in Admin
+      </a>
+    </div>
+  `;
+
+  return baseEmailWrapper(`Boss, new order #${shortId}`, content);
+}

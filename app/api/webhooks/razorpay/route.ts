@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendOrderConfirmationEmail, sendPaymentFailedEmail } from "@/lib/email/resend";
+import { notifyOrderConfirmed, sendPaymentFailedEmail } from "@/lib/email/resend";
 
 export const runtime = "nodejs";
 
@@ -131,32 +131,27 @@ export async function POST(req: NextRequest) {
                 await Promise.all(stockDecrements);
               }
 
-              // Trigger order confirmation email if customer email exists
+              // Trigger customer confirmation & brand owner alert emails
               // NOTE: Must await — Vercel serverless kills fire-and-forget on function return
               const customerEmail =
-                order.guest_email || (order.shipping_address as any)?.email;
-              if (customerEmail) {
-                const emailResult = await sendOrderConfirmationEmail({
-                  to: customerEmail,
-                  orderId: order.id,
-                  total: order.total,
-                  subtotal: order.subtotal,
-                  shippingFee: order.shipping_fee,
-                  paymentId: paymentId || order.razorpay_payment_id || undefined,
-                  items: (order.order_items || []).map((it: any) => ({
-                    name: it.product_name,
-                    size: it.size,
-                    color: it.color,
-                    quantity: it.quantity,
-                    price: it.unit_price,
-                  })),
-                  address: order.shipping_address || {},
-                }).catch((emailErr) => {
-                  console.warn("[Razorpay Webhook] Confirmation email error:", emailErr);
-                  return { success: false };
-                });
-                console.log(`[Razorpay Webhook] Confirmation email result:`, emailResult);
-              }
+                (order.shipping_address as any)?.email || order.guest_email;
+              const emailResult = await notifyOrderConfirmed({
+                customerEmail,
+                orderId: order.id,
+                total: order.total,
+                subtotal: order.subtotal,
+                shippingFee: order.shipping_fee,
+                paymentId: paymentId || order.razorpay_payment_id || undefined,
+                items: (order.order_items || []).map((it: any) => ({
+                  name: it.product_name,
+                  size: it.size,
+                  color: it.color,
+                  quantity: it.quantity,
+                  price: it.unit_price,
+                })),
+                address: order.shipping_address || {},
+              });
+              console.log(`[Razorpay Webhook] Notification emails result:`, emailResult);
             }
           }
         }

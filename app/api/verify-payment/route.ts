@@ -6,7 +6,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesInsert } from "@/types/database.types";
-import { sendOrderConfirmationEmail } from "@/lib/email/resend";
+import { notifyOrderConfirmed } from "@/lib/email/resend";
 import { encodeAddressMeta } from "@/lib/address";
 
 export const runtime = "nodejs";
@@ -120,28 +120,26 @@ export async function POST(req: NextRequest) {
             }
           }));
 
-          // Send confirmation email
+          // Send customer confirmation & brand owner alert emails
           const supabase = await createClient();
           const { data: { user } } = await supabase.auth.getUser();
-          const customerEmail = user?.email || address?.email;
-          if (customerEmail) {
-            await sendOrderConfirmationEmail({
-              to: customerEmail,
-              orderId: pendingOrderId,
-              total: verified.total,
-              subtotal: verified.subtotal,
-              shippingFee: verified.shippingFee,
-              items: verified.items.map((it) => ({
-                name: it.name,
-                size: it.size,
-                color: it.color,
-                quantity: it.quantity,
-                price: it.price,
-              })),
-              address,
-              paymentId: razorpay_payment_id,
-            }).catch((e) => console.warn("[verify-payment] Email error:", e));
-          }
+          const customerEmail = address?.email || user?.email;
+          await notifyOrderConfirmed({
+            customerEmail,
+            orderId: pendingOrderId,
+            total: verified.total,
+            subtotal: verified.subtotal,
+            shippingFee: verified.shippingFee,
+            items: verified.items.map((it) => ({
+              name: it.name,
+              size: it.size,
+              color: it.color,
+              quantity: it.quantity,
+              price: it.price,
+            })),
+            address: address || {},
+            paymentId: razorpay_payment_id,
+          });
 
           return NextResponse.json({
             success: true,
@@ -264,32 +262,27 @@ export async function POST(req: NextRequest) {
         });
         await Promise.all(stockDecrements);
 
-        // Send Order Confirmation & Payment Receipt Email via Resend
+        // Send Order Confirmation & Brand Owner Alert Emails via Resend
         // NOTE: Must be awaited — Vercel serverless kills fire-and-forget tasks
         // on function return, so the email would never be sent without await.
-        const customerEmail = user?.email || address?.email;
-        if (customerEmail) {
-          const emailResult = await sendOrderConfirmationEmail({
-            to: customerEmail,
-            orderId: (order as { id: string }).id,
-            total: verified.total,
-            subtotal: verified.subtotal,
-            shippingFee: verified.shippingFee,
-            items: verified.items.map((it) => ({
-              name: it.name,
-              size: it.size,
-              color: it.color,
-              quantity: it.quantity,
-              price: it.price,
-            })),
-            address: address,
-            paymentId: razorpay_payment_id,
-          }).catch((emailErr) => {
-            console.warn("[POST /api/verify-payment] Email send error:", emailErr);
-            return { success: false, error: String(emailErr) };
-          });
-          console.log(`[POST /api/verify-payment] Confirmation email result:`, emailResult);
-        }
+        const customerEmail = address?.email || user?.email;
+        const emailResult = await notifyOrderConfirmed({
+          customerEmail,
+          orderId: (order as { id: string }).id,
+          total: verified.total,
+          subtotal: verified.subtotal,
+          shippingFee: verified.shippingFee,
+          items: verified.items.map((it) => ({
+            name: it.name,
+            size: it.size,
+            color: it.color,
+            quantity: it.quantity,
+            price: it.price,
+          })),
+          address: address || {},
+          paymentId: razorpay_payment_id,
+        });
+        console.log(`[POST /api/verify-payment] Notification emails result:`, emailResult);
 
         return NextResponse.json({
           success: true,

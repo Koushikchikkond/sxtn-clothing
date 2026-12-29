@@ -6,9 +6,13 @@ import {
   getReturnStatusUpdateHtml,
   getProductLiveNotificationHtml,
   getCustomAdminMailHtml,
+  getOwnerNewOrderHtml,
   EmailOrderItem,
   EmailAddress,
 } from "./templates";
+
+export const OWNER_ORDER_ALERT_EMAIL =
+  process.env.OWNER_ORDER_ALERT_EMAIL?.trim() || "prajwalkagiyavar@gmail.com";
 
 export type EmailSenderType =
   | "care"
@@ -483,6 +487,147 @@ export async function sendCheckoutOtpEmail(params: {
       error: msg,
     };
   }
+}
+
+/**
+ * Send New Confirmed Order Alert to Brand Owner ("Boss, you have a new order!")
+ */
+export async function sendOwnerNewOrderEmail(params: {
+  orderId: string;
+  total: number;
+  subtotal: number;
+  shippingFee: number;
+  items: EmailOrderItem[];
+  address: EmailAddress & { email?: string | null };
+  customerEmail?: string | null;
+  paymentId?: string;
+}) {
+  const resend = getResendClient();
+  if (!resend) return { success: false, skipped: true, error: "RESEND_API_KEY missing" };
+
+  try {
+    const shortId = params.orderId.slice(0, 8).toUpperCase();
+    const customerName = params.address?.fullName || params.address?.full_name || "Customer";
+    const phone = params.address?.phone || "Not provided";
+    const secondaryPhone = params.address?.secondaryPhone || params.address?.secondary_phone;
+    const customerEmail = params.address?.email || params.customerEmail || "Not provided";
+    const addressLine = [
+      params.address?.line1,
+      params.address?.line2,
+      params.address?.city,
+      params.address?.state,
+      params.address?.pincode,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const itemsSummary = params.items
+      .map(
+        (it) =>
+          `- ${it.name}${it.size ? ` (Size: ${it.size})` : ""}${it.color ? ` [${it.color}]` : ""} x${it.quantity} — INR ${(it.price * it.quantity).toLocaleString("en-IN")}`
+      )
+      .join("\n");
+
+    const text = [
+      "Boss, you have a new order!",
+      "",
+      `Order ID: #${shortId}`,
+      `Total Paid: INR ${params.total.toLocaleString("en-IN")}`,
+      params.paymentId ? `Payment ID: ${params.paymentId}` : null,
+      "",
+      "Customer Details:",
+      `Name: ${customerName}`,
+      `Phone: ${phone}${secondaryPhone ? ` / Alt: ${secondaryPhone}` : ""}`,
+      `Email: ${customerEmail}`,
+      addressLine ? `Address: ${addressLine}` : null,
+      "",
+      "Ordered Products:",
+      itemsSummary,
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
+
+    const html = getOwnerNewOrderHtml(params);
+    const sender = getSenderEmail("orders");
+
+    const { data, error } = await resend.emails.send({
+      from: sender,
+      to: [OWNER_ORDER_ALERT_EMAIL],
+      subject: `Boss, you have a new order! #${shortId} — INR ${params.total.toLocaleString("en-IN")}`,
+      html,
+      text,
+    });
+
+    if (error) {
+      console.error("[Resend] Failed to send owner new order alert:", error);
+      return { success: false, error: error.message };
+    }
+
+    console.log(
+      `[Resend] Owner new order alert sent to ${OWNER_ORDER_ALERT_EMAIL} for #${shortId} (ID: ${data?.id})`
+    );
+    return { success: true, id: data?.id };
+  } catch (err: unknown) {
+    console.error("[Resend] Unexpected error sending owner new order alert:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to send email",
+    };
+  }
+}
+
+/**
+ * Send both the Customer Confirmation Receipt and the Brand Owner Alert for a confirmed order.
+ */
+export async function notifyOrderConfirmed(params: {
+  customerEmail?: string | null;
+  orderId: string;
+  total: number;
+  subtotal: number;
+  shippingFee: number;
+  packagingFee?: number;
+  items: EmailOrderItem[];
+  address: EmailAddress & { email?: string | null };
+  paymentId?: string;
+}) {
+  const tasks: Promise<unknown>[] = [];
+
+  if (params.customerEmail) {
+    tasks.push(
+      sendOrderConfirmationEmail({
+        to: params.customerEmail,
+        orderId: params.orderId,
+        total: params.total,
+        subtotal: params.subtotal,
+        shippingFee: params.shippingFee,
+        packagingFee: params.packagingFee,
+        items: params.items,
+        address: params.address,
+        paymentId: params.paymentId,
+      }).catch((err) => {
+        console.warn("[notifyOrderConfirmed] Customer email error:", err);
+        return { success: false, error: String(err) };
+      })
+    );
+  }
+
+  tasks.push(
+    sendOwnerNewOrderEmail({
+      orderId: params.orderId,
+      total: params.total,
+      subtotal: params.subtotal,
+      shippingFee: params.shippingFee,
+      items: params.items,
+      address: params.address,
+      customerEmail: params.customerEmail,
+      paymentId: params.paymentId,
+    }).catch((err) => {
+      console.warn("[notifyOrderConfirmed] Owner alert email error:", err);
+      return { success: false, error: String(err) };
+    })
+  );
+
+  return Promise.allSettled(tasks);
 }
 
 export const AVAILABLE_SENDERS = [
