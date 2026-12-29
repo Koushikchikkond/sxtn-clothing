@@ -6,6 +6,8 @@ import {
 } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { validateCheckoutEmailServer } from "@/lib/email-server";
+import { VERIFIED_EMAIL_COOKIE, verifyEmailToken } from "@/lib/checkout-otp";
 import type { TablesInsert } from "@/types/database.types";
 
 export const runtime = "nodejs";
@@ -25,7 +27,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { currency = "INR", receipt, notes, items, address } = body;
+    const { currency = "INR", receipt, notes, items, address, emailVerificationToken } = body;
 
     // Security Anti-Tampering Requirement:
     // Every order must supply cart items so the server recalculates the genuine
@@ -34,6 +36,50 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Cart items are required to create an order." },
         { status: 400 }
+      );
+    }
+
+    // Validate & verify customer email before opening Razorpay order
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    const checkoutEmail = String(address?.email ?? user?.email ?? "")
+      .trim()
+      .toLowerCase();
+
+    const emailValidation = await validateCheckoutEmailServer(checkoutEmail);
+    if (!emailValidation.valid) {
+      return NextResponse.json(
+        {
+          error:
+            emailValidation.reason ||
+            "Please enter a valid, non-disposable email address.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const isLoggedInVerified =
+      Boolean(user?.email) &&
+      user!.email!.trim().toLowerCase() === checkoutEmail;
+    const isCookieVerified = verifyEmailToken(
+      req.cookies.get(VERIFIED_EMAIL_COOKIE)?.value,
+      checkoutEmail
+    );
+    const isBodyTokenVerified = verifyEmailToken(
+      typeof emailVerificationToken === "string" ? emailVerificationToken : null,
+      checkoutEmail
+    );
+
+    if (!isLoggedInVerified && !isCookieVerified && !isBodyTokenVerified) {
+      return NextResponse.json(
+        {
+          error:
+            "Please verify your email address with the 6-digit code before payment.",
+        },
+        { status: 403 }
       );
     }
 
@@ -59,8 +105,6 @@ export async function POST(req: NextRequest) {
     // shortcut: stock is not decremented here — verify-payment / webhook handles it after capture
     try {
       const adminDb = createAdminClient();
-      const supabase = await createClient();
-      const { data: { user } } = await supabase.auth.getUser();
 
       const sanitizedEmail = (user?.email ?? address?.email ?? null)?.trim().toLowerCase() || null;
       const sanitizedAddress = address

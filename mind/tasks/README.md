@@ -14,6 +14,7 @@ This directory stores historical and active tasks executed by AI agents (Antigra
 - [[security]]: Security guidelines
 
 ## Task Log
+- [[2026-12-29-checkout-email-otp-and-blocklist|2026-12-29 Checkout Email Verification: Disposable/Dummy Blocklist + Resend Email OTP]]
 - [[2026-12-26-remove-cart-delete-sound|2026-12-26 Remove Cart Item Removal Sound Effect]]
 - [[2026-12-26-remove-from-cart-sound-effect|2026-12-26 Play Custom MP3 Sound Effect on Cart Item Remove & Decrement]]
 - [[2026-12-26-add-to-cart-sound-effect|2026-12-26 Play Custom MP3 Sound Effect on Every Cart Add]]

@@ -400,6 +400,91 @@ export async function sendCustomAdminEmail(params: {
   }
 }
 
+/**
+ * Send 6-Digit Checkout Email Verification OTP
+ */
+export async function sendCheckoutOtpEmail(params: {
+  to: string;
+  otp: string;
+}): Promise<{
+  success: boolean;
+  skipped?: boolean;
+  rateLimited?: boolean;
+  error?: string;
+}> {
+  const resend = getResendClient();
+  if (!resend) {
+    return { success: false, skipped: true, error: "RESEND_API_KEY missing" };
+  }
+
+  try {
+    const sender = getSenderEmail("orders");
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#09090b; color:#ffffff; padding:32px 20px;">
+        <div style="max-width:440px; margin:0 auto; background:#111113; border:1px solid #27272a; padding:28px;">
+          <div style="font-size:12px; letter-spacing:0.25em; text-transform:uppercase; color:#a1a1aa; margin-bottom:10px;">
+            6XTN CHECKOUT VERIFICATION
+          </div>
+          <h1 style="font-size:20px; margin:0 0 12px; font-weight:700; color:#ffffff;">
+            Verify your email to complete your order
+          </h1>
+          <p style="font-size:14px; color:#d4d4d8; line-height:1.5; margin:0 0 22px;">
+            Enter this 6-digit code in your 6XTN checkout popup. It expires in 10 minutes.
+          </p>
+          <div style="background:#000000; border:1px solid #3f3f46; padding:16px; text-align:center; margin-bottom:20px;">
+            <span style="font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:30px; font-weight:800; letter-spacing:0.35em; color:#ffffff;">
+              ${params.otp}
+            </span>
+          </div>
+          <p style="font-size:12px; color:#71717a; margin:0;">
+            If you didn't request this code on 6xtn.in, you can safely ignore this email.
+          </p>
+        </div>
+      </div>
+    `;
+    const text = `Your 6XTN checkout verification code is: ${params.otp}\n\nEnter this 6-digit code in checkout to continue to payment. It expires in 10 minutes.`;
+
+    const { error } = await resend.emails.send({
+      from: sender,
+      to: [params.to],
+      subject: `Your 6XTN verification code: ${params.otp}`,
+      html,
+      text,
+    });
+
+    if (error) {
+      const msg = String(error.message || "").toLowerCase();
+      const name = String((error as { name?: string }).name || "").toLowerCase();
+      const isRateLimited =
+        msg.includes("quota") ||
+        msg.includes("rate") ||
+        msg.includes("too many") ||
+        name.includes("rate_limit") ||
+        name.includes("daily_quota");
+      console.error("[Resend] Failed to send checkout OTP:", error);
+      return {
+        success: false,
+        rateLimited: isRateLimited,
+        error: error.message,
+      };
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to send OTP email";
+    const isRateLimited =
+      msg.toLowerCase().includes("429") ||
+      msg.toLowerCase().includes("quota") ||
+      msg.toLowerCase().includes("rate");
+    console.error("[Resend] Unexpected error sending checkout OTP:", err);
+    return {
+      success: false,
+      rateLimited: isRateLimited,
+      error: msg,
+    };
+  }
+}
+
 export const AVAILABLE_SENDERS = [
   { id: "care", email: "care@6xtn.in", label: "6XTN Care", desc: "Direct admin customer emails & screenshots" },
   { id: "orders", email: "orders@6xtn.in", label: "6XTN Orders", desc: "Order confirmation, payment receipts, order received" },

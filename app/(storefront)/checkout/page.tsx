@@ -24,7 +24,11 @@ import { INDIAN_STATES, getCitiesForState } from "@/lib/data/india-locations";
 import { calculateOrderPricing } from "@/lib/pricing";
 import { trackMetaInitiateCheckout, trackMetaPurchase } from "@/lib/meta-pixel";
 import { cn } from "@/lib/utils";
-import { isValidEmailFormat, suggestEmailCorrection } from "@/lib/email-validator";
+import {
+  checkEmailQuality,
+  isValidEmailFormat,
+  suggestEmailCorrection,
+} from "@/lib/email-validator";
 import {
   parseAddressMeta,
   encodeAddressMeta,
@@ -101,12 +105,22 @@ export default function CheckoutPage() {
   const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
 
-  // Email confirmation popup state
+  // Email confirmation & OTP verification modal state
+  const [loggedInUserEmail, setLoggedInUserEmail] = useState<string | null>(null);
+  const [verifiedEmailsMap, setVerifiedEmailsMap] = useState<Record<string, string>>({});
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [modalEmail, setModalEmail] = useState("");
   const [isEditingModalEmail, setIsEditingModalEmail] = useState(false);
   const [modalEmailError, setModalEmailError] = useState<string | null>(null);
   const [modalEmailSuggestion, setModalEmailSuggestion] = useState<string | null>(null);
+  const [checkingOtpStatus, setCheckingOtpStatus] = useState(false);
+  const [otpStep, setOtpStep] = useState<"confirm" | "otp">("confirm");
+  const [otpChallengeToken, setOtpChallengeToken] = useState<string | null>(null);
+  const [otpInput, setOtpInput] = useState("");
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpResendSeconds, setOtpResendSeconds] = useState(0);
+  const [otpInfoMsg, setOtpInfoMsg] = useState<string | null>(null);
 
   // Available cities for the selected state
   const availableCities = form.state ? getCitiesForState(form.state) : [];
@@ -122,6 +136,9 @@ export default function CheckoutPage() {
         if (user) {
           setIsLoggedIn(true);
           const userEmail = user.email || "";
+          if (userEmail) {
+            setLoggedInUserEmail(userEmail.trim().toLowerCase());
+          }
 
           // Fetch user's saved addresses
           const { data: addresses } = await supabase
@@ -233,6 +250,41 @@ export default function CheckoutPage() {
       setEmailError(null);
       const suggestion = suggestEmailCorrection(value);
       setEmailSuggestion(suggestion);
+      const quality = value.trim() ? checkEmailQuality(value) : { ok: true };
+      if (!quality.ok && quality.isDisposable) {
+        setEmailError(quality.reason || "Disposable email addresses are not allowed.");
+      }
+    }
+  }
+
+  // Countdown timer for Resend OTP button
+  useEffect(() => {
+    if (otpResendSeconds <= 0) return;
+    const t = setInterval(() => {
+      setOtpResendSeconds((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [otpResendSeconds]);
+
+  async function refreshEmailVerificationStatus(targetEmail: string) {
+    const clean = targetEmail.trim().toLowerCase();
+    if (!clean) return;
+    if (loggedInUserEmail && loggedInUserEmail === clean) return;
+    if (verifiedEmailsMap[clean]) return;
+
+    setCheckingOtpStatus(true);
+    try {
+      const res = await fetch(
+        `/api/checkout/email-otp/status?email=${encodeURIComponent(clean)}`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.verified) {
+        setVerifiedEmailsMap((prev) => ({ ...prev, [clean]: "cookie-verified" }));
+      }
+    } catch {
+      // Ignore transient check errors
+    } finally {
+      setCheckingOtpStatus(false);
     }
   }
 
@@ -325,6 +377,14 @@ export default function CheckoutPage() {
         throw new Error(`Did you mean "${emailSuggestion}"? Please tap "Fix Email" above or correct your spelling.`);
       }
 
+      const quality = checkEmailQuality(emailTrimmed);
+      if (!quality.ok) {
+        const emailInput = document.querySelector('input[name="email"]') as HTMLInputElement;
+        emailInput?.focus();
+        emailInput?.scrollIntoView({ behavior: "smooth", block: "center" });
+        throw new Error(quality.reason || "Please enter your real email address.");
+      }
+
       if (emailError) {
         const emailInput = document.querySelector('input[name="email"]') as HTMLInputElement;
         emailInput?.focus();
@@ -351,12 +411,16 @@ export default function CheckoutPage() {
         throw new Error("Please enter a valid 6-digit PIN code.");
       }
 
-      // Open email confirmation popup before payment
+      // Open email confirmation / verification popup before payment
       setModalEmail(emailTrimmed);
       setIsEditingModalEmail(false);
       setModalEmailError(null);
       setModalEmailSuggestion(suggestEmailCorrection(emailTrimmed));
+      setOtpStep("confirm");
+      setOtpInput("");
+      setOtpInfoMsg(null);
       setIsEmailModalOpen(true);
+      void refreshEmailVerificationStatus(emailTrimmed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Please complete all required fields.");
     }
@@ -373,7 +437,13 @@ export default function CheckoutPage() {
     setModalEmail(suggestion);
     setModalEmailSuggestion(null);
     setModalEmailError(null);
+    setOtpStep("confirm");
+    setOtpChallengeToken(null);
+    setOtpInput("");
+    setOtpResendSeconds(0);
+    setOtpInfoMsg(null);
     setForm((prev) => ({ ...prev, email: suggestion }));
+    void refreshEmailVerificationStatus(suggestion);
   }
 
   function handleSaveModalEmail() {
@@ -382,9 +452,134 @@ export default function CheckoutPage() {
       setModalEmailError("Please enter a valid email address (e.g. name@gmail.com).");
       return;
     }
+    const quality = checkEmailQuality(trimmed);
+    if (!quality.ok) {
+      setModalEmailError(quality.reason || "Please enter your real email address.");
+      return;
+    }
     setForm((prev) => ({ ...prev, email: trimmed }));
     setIsEditingModalEmail(false);
     setModalEmailError(null);
+    setOtpStep("confirm");
+    setOtpChallengeToken(null);
+    setOtpInput("");
+    setOtpResendSeconds(0);
+    setOtpInfoMsg(null);
+    void refreshEmailVerificationStatus(trimmed);
+  }
+
+  const normalizedModalEmail = modalEmail.trim().toLowerCase();
+  const isModalEmailVerified =
+    (Boolean(loggedInUserEmail) && loggedInUserEmail === normalizedModalEmail) ||
+    Boolean(verifiedEmailsMap[normalizedModalEmail]);
+
+  async function handleSendOtpCode() {
+    const finalEmail = modalEmail.trim();
+    if (!finalEmail || !isValidEmailFormat(finalEmail)) {
+      setModalEmailError("Please enter a valid email address.");
+      return;
+    }
+    const quality = checkEmailQuality(finalEmail);
+    if (!quality.ok) {
+      setModalEmailError(quality.reason || "Please enter your real email address.");
+      return;
+    }
+    if (modalEmailSuggestion) {
+      setModalEmailError(`Did you mean "${modalEmailSuggestion}"? Please tap "Fix Email" or correct.`);
+      return;
+    }
+
+    setIsEditingModalEmail(false);
+    setModalEmailError(null);
+    setOtpInfoMsg(null);
+    setOtpSending(true);
+
+    try {
+      const res = await fetch("/api/checkout/email-otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: finalEmail,
+          previousChallengeToken: otpChallengeToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (typeof data.retryAfterSeconds === "number" && data.retryAfterSeconds > 0) {
+          setOtpResendSeconds(data.retryAfterSeconds);
+          setOtpStep("otp");
+        }
+        setModalEmailError(data.error || "Could not send verification code.");
+        return;
+      }
+
+      if (data.alreadyVerified || data.bypassed) {
+        const token = data.verificationToken || "cookie-verified";
+        setVerifiedEmailsMap((prev) => ({
+          ...prev,
+          [finalEmail.toLowerCase()]: token,
+        }));
+        setIsEmailModalOpen(false);
+        await executePayment(finalEmail, token);
+        return;
+      }
+
+      setOtpChallengeToken(data.challengeToken || null);
+      setOtpStep("otp");
+      setOtpInput("");
+      setOtpResendSeconds(45);
+      setOtpInfoMsg(`6-digit code sent to ${finalEmail}. Check Inbox, Updates, or Spam.`);
+    } catch {
+      setModalEmailError("Network error while sending verification code. Please try again.");
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
+  async function handleVerifyOtpAndPay() {
+    const finalEmail = modalEmail.trim();
+    const cleanOtp = otpInput.trim().replace(/\s+/g, "");
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setModalEmailError("Please enter the 6-digit verification code.");
+      return;
+    }
+    if (!otpChallengeToken) {
+      setModalEmailError("Please request a verification code first.");
+      return;
+    }
+
+    setModalEmailError(null);
+    setOtpVerifying(true);
+    try {
+      const res = await fetch("/api/checkout/email-otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: finalEmail,
+          otp: cleanOtp,
+          challengeToken: otpChallengeToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.verified) {
+        setModalEmailError(data.error || "Incorrect verification code.");
+        return;
+      }
+
+      const token = data.verificationToken || "cookie-verified";
+      setVerifiedEmailsMap((prev) => ({
+        ...prev,
+        [finalEmail.toLowerCase()]: token,
+      }));
+      setForm((prev) => ({ ...prev, email: finalEmail }));
+      setIsEmailModalOpen(false);
+      await executePayment(finalEmail, token);
+    } catch {
+      setModalEmailError("Network error verifying code. Please try again.");
+    } finally {
+      setOtpVerifying(false);
+    }
   }
 
   async function handleConfirmAndPay() {
@@ -393,17 +588,35 @@ export default function CheckoutPage() {
       setModalEmailError("Please enter a valid email address.");
       return;
     }
+    const quality = checkEmailQuality(finalEmail);
+    if (!quality.ok) {
+      setModalEmailError(quality.reason || "Please enter your real email address.");
+      return;
+    }
     if (modalEmailSuggestion) {
       setModalEmailError(`Did you mean "${modalEmailSuggestion}"? Please tap "Fix" or correct.`);
       return;
     }
 
+    setIsEditingModalEmail(false);
+    if (!isModalEmailVerified) {
+      if (otpStep === "otp") {
+        await handleVerifyOtpAndPay();
+      } else {
+        await handleSendOtpCode();
+      }
+      return;
+    }
+
     setForm((prev) => ({ ...prev, email: finalEmail }));
     setIsEmailModalOpen(false);
-    await executePayment(finalEmail);
+    await executePayment(finalEmail, verifiedEmailsMap[finalEmail.toLowerCase()]);
   }
 
-  async function executePayment(confirmedEmail: string) {
+  async function executePayment(
+    confirmedEmail: string,
+    verifiedTokenOverride?: string
+  ) {
     setError(null);
     setLoading(true);
 
@@ -475,6 +688,10 @@ export default function CheckoutPage() {
           shippingFee,
           total,
           address: orderAddressPayload,
+          emailVerificationToken:
+            verifiedTokenOverride ||
+            verifiedEmailsMap[confirmedEmail.trim().toLowerCase()] ||
+            undefined,
         }),
       });
 
@@ -1213,9 +1430,17 @@ export default function CheckoutPage() {
               ) : (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <span className="text-[10px] uppercase tracking-widest text-white/40 block mb-0.5">
-                      Recipient Email
-                    </span>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className="text-[10px] uppercase tracking-widest text-white/40">
+                        Recipient Email
+                      </span>
+                      {isModalEmailVerified && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                          Verified
+                        </span>
+                      )}
+                    </div>
                     <span className="font-mono text-sm font-bold text-white break-all">
                       {modalEmail}
                     </span>
@@ -1228,6 +1453,58 @@ export default function CheckoutPage() {
                     <Pencil className="w-3 h-3" />
                     Edit
                   </button>
+                </div>
+              )}
+
+              {/* OTP Input Step for Unverified Guest Emails */}
+              {!isModalEmailVerified && otpStep === "otp" && !isEditingModalEmail && (
+                <div className="mt-4 pt-3.5 border-t border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="checkout-email-otp"
+                      className="text-[10px] uppercase tracking-widest text-white/60 font-bold"
+                    >
+                      Enter 6-Digit Code
+                    </label>
+                    <button
+                      type="button"
+                      disabled={otpSending || otpResendSeconds > 0}
+                      onClick={handleSendOtpCode}
+                      className="text-[11px] font-mono uppercase tracking-wider text-white/60 hover:text-white disabled:text-white/30 underline underline-offset-2 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {otpSending
+                        ? "Sending..."
+                        : otpResendSeconds > 0
+                        ? `Resend in ${otpResendSeconds}s`
+                        : "Resend Code"}
+                    </button>
+                  </div>
+                  <input
+                    id="checkout-email-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otpInput}
+                    onChange={(e) => {
+                      setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      setModalEmailError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleVerifyOtpAndPay();
+                      }
+                    }}
+                    placeholder="••••••"
+                    autoFocus
+                    className="w-full h-11 bg-black border border-white/35 focus:border-white text-center font-mono text-lg tracking-[0.45em] font-bold text-white rounded focus:outline-none"
+                  />
+                  {otpInfoMsg && (
+                    <p className="text-[11px] text-white/55 leading-relaxed">
+                      {otpInfoMsg}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1261,18 +1538,36 @@ export default function CheckoutPage() {
               <button
                 type="button"
                 onClick={handleConfirmAndPay}
-                disabled={loading}
+                disabled={loading || otpSending || otpVerifying || checkingOtpStatus}
                 className="w-full bg-white text-black h-12 font-display text-xs uppercase tracking-widest font-bold hover:bg-white/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                {loading ? (
+                {loading || otpSending || otpVerifying || checkingOtpStatus ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Opening Payment…</span>
+                    <span>
+                      {otpSending
+                        ? "Sending Code…"
+                        : otpVerifying
+                        ? "Verifying…"
+                        : checkingOtpStatus
+                        ? "Checking Email…"
+                        : "Opening Payment…"}
+                    </span>
                   </>
-                ) : (
+                ) : isModalEmailVerified ? (
                   <>
                     <Check className="w-4 h-4" />
                     <span>Confirm & Pay INR {total.toLocaleString("en-IN")}</span>
+                  </>
+                ) : otpStep === "otp" ? (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Verify & Pay INR {total.toLocaleString("en-IN")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4" />
+                    <span>Verify Email & Continue</span>
                   </>
                 )}
               </button>
